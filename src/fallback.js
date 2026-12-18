@@ -6,7 +6,7 @@ import { openNameDialog } from "./name.js";
 export function mount(host, fetchData, user = "", options = {}) {
   let currentUser = user;
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${css}${scanlines}</style><main><canvas class="sky"></canvas><header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="user" title="修改用户名" aria-label="修改用户名">✎</button></header><section aria-live="polite"></section><footer><small></small><nav></nav><div class="actions"><button id="back" aria-label="上一步">←</button><button id="next"></button></div></footer></main>`;
+  root.innerHTML = `<style>${css}${scanlines}</style><main><canvas class="sky"></canvas><header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select></header><section aria-live="polite"></section><footer><small></small><nav></nav><div class="actions"><button id="edit" hidden title="修改用户名" aria-label="修改用户名">修改</button><button id="back" aria-label="上一步">←</button><button id="next"></button></div></footer></main>`;
   const $ = (q) => root.querySelector(q),
     year = $("select"),
     section = $("section"),
@@ -22,14 +22,8 @@ export function mount(host, fetchData, user = "", options = {}) {
       syncControls();
     }
   };
-  const userButton = $("#user");
-  function syncUserButton() {
-    userButton.title = currentUser
-      ? "修改用户名（当前：" + currentUser + "）"
-      : "修改用户名";
-    userButton.setAttribute("aria-label", userButton.title);
-  }
-  userButton.onclick = () => {
+  const editButton = $("#edit");
+  editButton.onclick = () => {
     openNameDialog(view, {
       current: currentUser,
       account: options.account,
@@ -37,12 +31,10 @@ export function mount(host, fetchData, user = "", options = {}) {
       onSave: (name) => {
         currentUser = name;
         options.onChange?.(name);
-        syncUserButton();
         render();
       },
     });
   };
-  syncUserButton();
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let controller,
     step = 0,
@@ -170,7 +162,9 @@ export function mount(host, fetchData, user = "", options = {}) {
         if (currentUser) {
           const mark = document.createElement("em");
           mark.className = "owner";
-          mark.textContent = currentUser;
+          const owner = document.createElement("b");
+          owner.textContent = "Owner";
+          mark.append(owner, currentUser);
           el.querySelector("div").append(mark);
         }
       }
@@ -255,6 +249,7 @@ export function mount(host, fetchData, user = "", options = {}) {
     });
     back.hidden = !step;
     back.onclick = () => go(step - 1);
+    editButton.hidden = step !== 0;
     next.disabled = false;
     next.textContent = [
       "开始探索  →",

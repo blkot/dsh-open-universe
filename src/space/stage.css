@@ -850,7 +850,8 @@ main[data-scene="poster"] #overlay {
     line-height: 1.15;
   }
 }
-#enter {
+#enter,
+#edit-user {
   position: absolute;
   z-index: 2;
   transform: translate(-50%, -50%);
@@ -858,6 +859,9 @@ main[data-scene="poster"] #overlay {
   border: none;
   border-radius: 0;
   opacity: 0;
+}
+#edit-user {
+  z-index: 3;
 }
 #login-input {
   position: absolute;
@@ -874,4 +878,24 @@ main[data-scene="poster"] #overlay {
 }
 main:is([data-scene="boot"], [data-scene="intro"]) > canvas:first-child {
   cursor: default;
+}
+
+/* Wide panels: dock the ranking/usage board to the left so the galaxy stays the main view. */
+@container (min-width: 960px) {
+  main:is([data-scene="ranking"], [data-scene="measure"]) #overlay {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: clamp(58px, 8cqh, 88px) 0 0 clamp(24px, 4cqw, 64px);
+    background: none;
+    perspective: none;
+  }
+  main:is([data-scene="ranking"], [data-scene="measure"]) .board {
+    --height: min(calc(100cqh - 220px), 680px);
+    width: min(38cqw, 450px);
+    transform: translateY(0) rotateZ(-0.7deg);
+    box-shadow:
+      0 20px 54px #000b,
+      0 0 30px #afe3ff1c;
+  }
 }

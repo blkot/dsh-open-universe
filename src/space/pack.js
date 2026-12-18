@@ -333,9 +333,13 @@ gl_FragColor=vec4(color,1.);
         c.textAlign = "left";
         if (user) {
           c.save();
+          const owner = "Owner";
+          c.font = "700 20px DshOrbitron, system-ui, sans-serif";
+          const ownerW = c.measureText(owner).width;
           c.font = "600 28px system-ui, sans-serif";
-          const plate = "✦  " + user;
-          const plateW = Math.min(700, c.measureText(plate).width) + 38;
+          const nameW = Math.min(700, c.measureText(user).width);
+          const gap = 12;
+          const plateW = 24 + ownerW + gap + nameW + 22;
           c.fillStyle = "rgba(4, 9, 21, .62)";
           c.beginPath();
           c.roundRect(56, 110, plateW, 50, 25);
@@ -343,8 +347,14 @@ gl_FragColor=vec4(color,1.);
           c.strokeStyle = "rgba(255, 255, 255, .3)";
           c.lineWidth = 1.5;
           c.stroke();
+          c.fillStyle = "#a8d7e8";
+          c.font = "700 20px DshOrbitron, system-ui, sans-serif";
+          c.fillText(owner, 76, 142);
+          c.fillStyle = "rgba(255, 255, 255, .28)";
+          c.fillRect(76 + ownerW + 6, 124, 1.5, 22);
           c.fillStyle = "#f4f8ff";
-          c.fillText(plate, 75, 143, 680);
+          c.font = "600 28px system-ui, sans-serif";
+          c.fillText(user, 76 + ownerW + gap, 144, 700);
           c.restore();
         }
         c.font = "bold 32px Arial";
@@ -423,8 +433,8 @@ if(foil>.5){
   float hue=(uv.x*.46+uv.y*.6)+r*.34+tilt*.38+t*.028;
   vec3 prism=spectrum(hue);
   vec2 ef=min(f,1.-f);
-  float seam=1.-smoothstep(.008,.036,min(ef.x,ef.y));
-  float diag=1.-smoothstep(0.,.03,abs(f.x+f.y-1.)*.72);
+  float seam=1.-smoothstep(.006,.028,min(ef.x,ef.y));
+  float diag=1.-smoothstep(0.,.025,abs(f.x+f.y-1.)*.72);
   float line=max(seam,diag*.5);
   float node=pow(max(0.,1.-length(ef)*12.5),4.);
   float facet=.5+.5*sin((f.x-f.y)*5.2+r*6.283+tilt*3.+t*.35);
@@ -435,17 +445,17 @@ if(foil>.5){
   float rim=1.-smoothstep(0.,.048,min(e.x,e.y*.67));
   float lum=dot(col,vec3(.2126,.7152,.0722));
   float quiet=1.-smoothstep(.62,.98,lum)*.5;
-  vec3 tint=mix(vec3(.82),prism*1.3+.12,.45);
-  col*=mix(vec3(1.),tint,art*(.16+.18*facet));
+  vec3 tint=mix(vec3(.88),prism*1.3+.12,.36);
+  col*=mix(vec3(1.),tint,art*(.10+.12*facet));
   vec3 lineCol=mix(prism*1.26+.16,vec3(1.,.98,.94),.14+.42*node);
-  float lineGain=clamp((line*.62+node*.95)*art*(.56+.44*sweep),0.,.66);
+  float lineGain=clamp((line*.38+node*.62)*art*(.56+.44*sweep),0.,.44);
   col=mix(col,col*.68+lineCol*.74,lineGain);
-  col+=prism*facet*.07*art*sweep*quiet;
-  col+=vec3(1.,.98,.93)*node*(.25+.75*twinkle)*art*.62;
-  col+=prism*twinkle*.15*art;
-  col+=vec3(1.,.97,.9)*speck*art*.28;
-  col+=prism*speck*art*.34;
-  col+=spectrum(v.x*.7+v.y*.5+tilt*.8+t*.04)*rim*.34;
+  col+=prism*facet*.035*art*sweep*quiet;
+  col+=vec3(1.,.98,.93)*node*(.25+.75*twinkle)*art*.42;
+  col+=prism*twinkle*.09*art;
+  col+=vec3(1.,.97,.9)*speck*art*.14;
+  col+=prism*speck*art*.18;
+  col+=spectrum(v.x*.7+v.y*.5+tilt*.8+t*.04)*rim*.22;
 }
 gl_FragColor=vec4(col,1.);
 #include <colorspace_fragment>
@@ -558,9 +568,24 @@ gl_FragColor=vec4(col,1.);
     c.textAlign = "center";
     c.fillText("DSH UNIVERSE   /   " + report.year + "    年度收藏", 1200, 111);
     if (user) {
+      c.save();
+      const owner = "Owner";
+      c.font = "700 22px DshOrbitron, system-ui, sans-serif";
+      const ownerW = c.measureText(owner).width;
       c.font = "600 32px system-ui, sans-serif";
-      c.fillStyle = "#dce8ff";
-      c.fillText("✦  " + user, 1200, 158, 1400);
+      const nameW = Math.min(1000, c.measureText(user).width);
+      const gap = 12;
+      const start = 1200 - (ownerW + gap + nameW) / 2;
+      c.textAlign = "left";
+      c.fillStyle = "#9fd2e6";
+      c.font = "700 22px DshOrbitron, system-ui, sans-serif";
+      c.fillText(owner, start, 156);
+      c.fillStyle = "rgba(220, 235, 255, .3)";
+      c.fillRect(start + ownerW + 6, 136, 1.5, 28);
+      c.fillStyle = "#eef5ff";
+      c.font = "600 32px system-ui, sans-serif";
+      c.fillText(user, start + ownerW + gap, 158, 1000);
+      c.restore();
     }
     for (const i of [0, 2, 1]) {
       c.save();

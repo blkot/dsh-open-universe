@@ -21,6 +21,12 @@ session.list、follow、page 将可见非空主会话历史传给当前客户端
 
 按本地时间从 2026 至当年选取。按 Token 排模型与峰值日，按记录数排小时。活跃日指有用量记录的日期。没有在线时长和全站排名。卡片按首位占比 75%、每 6 小时时段、30 个活跃日分档。分享图含模型名、用量和峰值日。
 
+## 文档与本地化
+
+- `README.md` 为英文主文档，`README.zh.md` 为中文文档，顶部互相链接；安装速查见 `INSTALL.md`，版本变更见 `CHANGELOG.md`。
+- `locale/en.json` 与 `locale/zh.json` 提供 DSH 插件列表使用的 `meta.title`、`meta.description` 和 `meta.detail`；`meta.detail` 分别指向对应语言的 README。`package.json` 通过 `./locale/*.json` 导出这些文件，并在 `files` 中随包发布。
+- 第三方资源许可位于根目录的 `THREE-LICENSE.txt`、`ORBITRON-LICENSE.txt`、`VT323-LICENSE.txt`；未接入的 24 张卡包扩充设计稿位于 `docs/card-pack-expansion.md`。
+
 ## 发布正式版
 
 1. 在 `main` 更新 `package.json` 的版本号和 `CHANGELOG.md` 的对应章节，运行构建与测试，提交并推送。
@@ -53,7 +59,7 @@ session.list、follow、page 将可见非空主会话历史传给当前客户端
 
 ### 用户名与 DSH 账号
 
-模拟 Unix 启动画面先在 CRT 内完成 `login:` 输入，之后提示符显示 `用户名@dsh`（默认 admin 或留空时保持 `local@dsh` 且不在后续内容中署名）。右上角 `✎` 可随时修改用户名；卡面、合集与年度星图会同步重绘。若当前 DSH 已登录，插件调用 `remote.account.getProfile` 读取账号显示名与 ID 作为输入建议；不读取联系人、头像或令牌。账号接口不可用时回退为手动输入。
+模拟 Unix 启动画面先在 CRT 内完成 `login:` 输入，之后提示符显示 `用户名@dsh`（默认 admin 或留空时显示 `admin@dsh`，卡片、合集与年度星图不刻印署名）。启动界面的用户名 / YEAR IN TOKENS 行左侧有笔状编辑图标，可返回 `login:` 界面编辑用户名并按 Enter 继续。用户名保存在本地 `localStorage`，下次打开自动预填。若当前 DSH 已登录，插件调用 `remote.account.getProfile` 读取账号显示名与 ID 作为输入建议；不读取联系人、头像或令牌。账号接口不可用时回退为手动输入。
 
 ### 观测台启动
 

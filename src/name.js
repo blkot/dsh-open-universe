@@ -22,6 +22,26 @@ export function accountSuggestion(account) {
   return account.name ? String(account.name) : account.id ? String(account.id) : "";
 }
 
+export const USER_STORAGE_KEY = "dsh-open-universe:user";
+
+export function readStoredName() {
+  try {
+    return normalizeName(globalThis.localStorage?.getItem(USER_STORAGE_KEY));
+  } catch {
+    return "";
+  }
+}
+
+export function storeName(value) {
+  const name = normalizeName(value);
+  try {
+    if (name) globalThis.localStorage?.setItem(USER_STORAGE_KEY, name);
+    else globalThis.localStorage?.removeItem(USER_STORAGE_KEY);
+  } catch {
+    // Storage may be unavailable (private mode, restricted webview); the name still works per session.
+  }
+}
+
 const dialogStyles = `
 .name-backdrop {
   position: absolute;

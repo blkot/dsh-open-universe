@@ -1,4 +1,8 @@
 import * as T from "three";
+
+// Low-poly planet styling toggle. Set true to restore faceted terrain and flat shading.
+export const LOW_POLY = false;
+
 export function tools(scene) {
   const group = (p) => {
     let g = new T.Group();

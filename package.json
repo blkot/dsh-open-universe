@@ -1,12 +1,13 @@
 {
   "name": "dsh-open-universe",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "DSH 年度宇宙 · 探索你的年度模型、用量和成就",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
-    "./icon": "./icon.svg"
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "index.js",
@@ -15,7 +16,14 @@
     "ORBITRON-LICENSE.txt",
     "VT323-LICENSE.txt",
     "icon.svg",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "README.zh.md",
+    "INSTALL.md",
+    "DEVELOPMENT.md",
+    "CHANGELOG.md",
+    "docs"
   ],
   "dsh": {
     "bundle": {
@@ -45,6 +53,18 @@
     "url": "git+https://github.com/blkot/dsh-open-universe.git"
   },
   "homepage": "https://github.com/blkot/dsh-open-universe#readme",
+  "bugs": {
+    "url": "https://github.com/blkot/dsh-open-universe/issues"
+  },
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "annual-recap",
+    "universe",
+    "threejs"
+  ],
   "engines": {
     "dsh": ">=0.2.2-rc.5"
   }

@@ -5,6 +5,9 @@ import {
   normalizeName,
   accountText,
   accountSuggestion,
+  readStoredName,
+  storeName,
+  USER_STORAGE_KEY,
   MAX_NAME_LENGTH,
 } from "./src/name.js";
 const time = new Date(2026, 0, 1, 23).getTime();
@@ -219,6 +222,43 @@ test("DSH 账号信息只提取显示名与 ID", () => {
   assert.equal(accountSuggestion({ name: "小明", id: "10086" }), "小明");
   assert.equal(accountText({ name: null, id: "10086" }), "ID 10086");
   assert.equal(accountSuggestion({ name: null, id: "10086" }), "10086");
+});
+
+test("DSH 插件本地化元数据与 README 详情路径有效", async () => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  assert.equal(pkg.exports["./locale/*.json"], "./locale/*.json");
+  assert.ok(pkg.files.includes("locale/*.json"));
+  assert.ok(pkg.files.includes("docs"));
+  for (const lang of ["en", "zh"]) {
+    const meta = JSON.parse(readFileSync(`locale/${lang}.json`, "utf8")).meta;
+    assert.ok(meta.title && meta.description && meta.detail);
+    assert.ok(existsSync(meta.detail), meta.detail);
+  }
+});
+
+test("用户名可以持久化并在下次读取，默认用户会清空记录", () => {
+  const data = new Map();
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => data.get(key) ?? null,
+      setItem: (key, value) => data.set(key, String(value)),
+      removeItem: (key) => data.delete(key),
+    },
+  });
+  try {
+    storeName(" 小明 ");
+    assert.equal(readStoredName(), "小明");
+    assert.equal(data.get(USER_STORAGE_KEY), "小明");
+    storeName("admin");
+    assert.equal(readStoredName(), "");
+    assert.equal(data.has(USER_STORAGE_KEY), false);
+  } finally {
+    if (prior) Object.defineProperty(globalThis, "localStorage", prior);
+    else delete globalThis.localStorage;
+  }
 });
 
 import { stableReleases } from "./scripts/publish-index.mjs";

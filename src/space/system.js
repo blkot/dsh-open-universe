@@ -1,5 +1,6 @@
 import { makeSun } from "./sun.js";
 import * as T from "three";
+import { LOW_POLY } from "./shared.js";
 export function makeSystem({
   scene,
   camera,
@@ -32,16 +33,23 @@ export function makeSystem({
       geom,
       mat.isMaterial
         ? mat
-        : new T.MeshStandardMaterial({ color: mat, flatShading: true }),
+        : new T.MeshStandardMaterial({ color: mat, flatShading: LOW_POLY }),
     );
     m.position.set(x, y, z);
     p.add(m);
     return m;
   };
   const sphere = (p, r, c, x, y, z) =>
-    mesh(p, new T.IcosahedronGeometry(r, 2), c, x, y, z);
+    mesh(p, new T.IcosahedronGeometry(r, LOW_POLY ? 2 : 8), c, x, y, z);
   const cone = (p, a, b, h, n, c, y) =>
-    mesh(p, new T.CylinderGeometry(a, b, h, n), c, 0, y, 0);
+    mesh(
+      p,
+      new T.CylinderGeometry(a, b, h, LOW_POLY ? n : Math.max(12, n * 2)),
+      c,
+      0,
+      y,
+      0,
+    );
   const light = new T.DirectionalLight(0xffeccd, 2.36);
   light.position.set(-4, 6, 4);
   root.add(light, new T.HemisphereLight(0xc1eaff, 0x60558a, 1.6));
@@ -110,7 +118,7 @@ export function makeSystem({
       size = [0.95, 0.71, 0.85][i];
     planet.scale.setScalar(size);
     const path = orbit(root, radii[i], 0xcedcfb, 0.34);
-    const geo = new T.IcosahedronGeometry(1, 16),
+    const geo = new T.IcosahedronGeometry(1, LOW_POLY ? 16 : 24),
       pos = geo.attributes.position,
       colors = [];
     const palettes = [
@@ -151,19 +159,34 @@ export function makeSystem({
         y = pos.getY(j),
         z = pos.getZ(j),
         f = field(x, y, z);
-      let a = clamp(Math.floor(3 + f * 2.6), 0, 6);
-      if (!i && Math.abs(y) > 0.92) a = 3;
-      let h = 1 + Math.max(0, f) * (i === 0 ? 0.058 : 0.087);
+      const cap = !i && Math.abs(y) > 0.92;
+      const h = 1 + Math.max(0, f) * (i === 0 ? 0.058 : 0.087);
       pos.setXYZ(j, x * h, y * h, z * h);
-      let c = new T.Color(palettes[i][a]).multiplyScalar(0.95 + rand() * 0.13);
+      let c;
+      if (LOW_POLY) {
+        let a = clamp(Math.floor(3 + f * 2.6), 0, 6);
+        if (cap) a = 3;
+        c = new T.Color(palettes[i][a]).multiplyScalar(0.95 + rand() * 0.13);
+      } else {
+        const t = clamp(3 + f * 2.6, 0, 6),
+          a = Math.floor(t),
+          b = Math.min(6, a + 1),
+          u = t - a;
+        c = new T.Color(palettes[i][a])
+          .lerp(new T.Color(palettes[i][b]), u)
+          .multiplyScalar(0.95 + rand() * 0.13);
+        if (cap) c.lerp(new T.Color(palettes[i][3]), 0.72);
+      }
       colors.push(...c.toArray());
     }
-    for (let j = 0; j < colors.length; j += 9) {
-      for (let ch = 0; ch < 3; ch++) {
-        const mean =
-          (colors[j + ch] + colors[j + 3 + ch] + colors[j + 6 + ch]) / 3;
-        for (let q = 0; q < 3; q++)
-          colors[j + ch + 3 * q] = lerp(colors[j + ch + 3 * q], mean, 0.76);
+    if (LOW_POLY) {
+      for (let j = 0; j < colors.length; j += 9) {
+        for (let ch = 0; ch < 3; ch++) {
+          const mean =
+            (colors[j + ch] + colors[j + 3 + ch] + colors[j + 6 + ch]) / 3;
+          for (let q = 0; q < 3; q++)
+            colors[j + ch + 3 * q] = lerp(colors[j + ch + 3 * q], mean, 0.76);
+        }
       }
     }
     geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
@@ -173,8 +196,8 @@ export function makeSystem({
       geo,
       new T.MeshStandardMaterial({
         vertexColors: true,
-        flatShading: true,
-        roughness: 0.78,
+        flatShading: LOW_POLY,
+        roughness: LOW_POLY ? 0.78 : 0.58,
       }),
     );
     spheres.push(ball);
@@ -478,8 +501,31 @@ export function makeSystem({
     const item = r.intersectObjects(spheres, false)[0];
     if (item) focus(spheres.indexOf(item.object));
   }
+  function preview(t) {
+    belt.rotation.y = t * 0.013;
+    const spin = t * 0.033;
+    for (let i = 0; i < data.length; i++) {
+      const { pivot, land, moon, sat } = objects[i],
+        a = base[i] + spin * [0.68, -0.53, 0.43][i];
+      pivot.position.set(Math.cos(a) * radii[i], 0, Math.sin(a) * radii[i]);
+      land.rotation.y = Math.sin(t * 0.19 + i) * 0.45;
+      moon.position.set(
+        Math.cos(t * 0.57 + i) * 1.43,
+        0,
+        Math.sin(t * 0.57 + i) * 1.43,
+      );
+      sat.position.set(
+        Math.cos(t * 0.76 + i + 3) * 1.43,
+        0,
+        Math.sin(t * 0.76 + i + 3) * 1.43,
+      );
+    }
+    sun.rotation.y = t * 0.24;
+    sun.material.uniforms.t.value = t;
+  }
   return {
     enter,
+    preview,
     tick(t) {
       sun.rotation.y = t * 0.24;
       sun.material.uniforms.t.value = t;

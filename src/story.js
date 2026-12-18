@@ -8,6 +8,8 @@ import {
   accountText,
   accountSuggestion,
   openNameDialog,
+  readStoredName,
+  storeName,
 } from "./name.js";
 import { poster, fmt } from "./art.js";
 import { makeSystem } from "./space/system.js";
@@ -62,6 +64,7 @@ export function mount(host, fetchData, fetchAccount) {
   loadBrand();
   const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const rememberedName = readStoredName();
   let teardown = () => {},
     cached,
     disposed = false,
@@ -81,6 +84,7 @@ export function mount(host, fetchData, fetchAccount) {
   function finishName(value) {
     if (nameKnown) return;
     chosenName = normalizeName(value);
+    storeName(chosenName);
     nameKnown = true;
     resolveName(chosenName);
   }
@@ -99,7 +103,7 @@ export function mount(host, fetchData, fetchAccount) {
           "position:absolute;inset:0;background:#061226;color:#fff;container-type:size";
         shadow.replaceChildren(screen);
         teardown = openNameDialog(screen, {
-          current: "",
+          current: rememberedName,
           account: accountInfo,
           accountPromise,
           initial: true,
@@ -115,6 +119,7 @@ export function mount(host, fetchData, fetchAccount) {
         accountPromise,
         onChange: (name) => {
           chosenName = name;
+          storeName(name);
         },
       });
     };
@@ -132,8 +137,9 @@ export function mount(host, fetchData, fetchAccount) {
       return;
     }
     shadow.innerHTML = `<style>${css}${scanlines}</style><main tabindex="0">
-   <header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="user" hidden title="修改用户名" aria-label="修改用户名">✎</button><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header>
+   <header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header>
    <button id="enter" hidden aria-label="Enter your universe">ENTER YOUR UNIVERSE</button>
+   <button id="edit-user" hidden aria-label="修改用户名">修改</button>
    <input id="login-input" hidden type="text" maxlength="20" aria-label="用户名" autocomplete="off" autocapitalize="off" spellcheck="false">
    <small id="warning"></small><div id="tags"></div><div id="map"></div>
    <section id="caption"><b></b><h1></h1><p></p><select id="dates" aria-label="活跃日" hidden></select>
@@ -159,11 +165,13 @@ export function mount(host, fetchData, fetchAccount) {
       font: false,
       user: chosenName,
       needName: !nameKnown,
-      nameDraft: "",
+      nameDraft: rememberedName,
       composing: false,
+      editHot: false,
       account: accountText(accountInfo),
       accountSuggest: accountSuggestion(accountInfo),
     };
+    if (rememberedName) login.value = rememberedName;
     let rig;
     let stage,
       rows,
@@ -171,16 +179,43 @@ export function mount(host, fetchData, fetchAccount) {
       visible = true,
       raf = 0,
       last = 0;
+    let nameEditApply = null;
     function submitInitial(value) {
       if (!status.needName) return;
       const name = normalizeName(value);
-      status.user = name;
       status.needName = false;
-      status.age = status.push = status.compile = 0;
+      status.nameDraft = name;
+      status.composing = false;
       login.hidden = true;
       login.blur();
+      if (nameEditApply) {
+        const apply = nameEditApply;
+        nameEditApply = null;
+        status.user = name;
+        storeName(name);
+        apply(name);
+        return;
+      }
+      status.user = name;
+      status.age = status.push = status.compile = 0;
       rig?.terminal.replay();
       finishName(name);
+    }
+    function beginNameEdit(current, apply) {
+      nameEditApply = apply;
+      status.needName = true;
+      status.nameDraft = current;
+      status.composing = false;
+      status.editHot = false;
+      status.hot = false;
+      login.value = current;
+      if (current) login.dataset.touched = "1";
+      else delete login.dataset.touched;
+      login.hidden = false;
+      $("#enter").hidden = true;
+      $("#edit-user").hidden = true;
+      $("#announce").textContent = "修改用户名，按 Enter 继续";
+      requestAnimationFrame(() => login.focus({ preventScroll: true }));
     }
     let composingBase = "";
     login.addEventListener("input", () => {
@@ -280,7 +315,6 @@ export function mount(host, fetchData, fetchAccount) {
     function showMessage(title, msg, action) {
       status.error = rows ? "no usage for this year" : "session read failed";
       login.hidden = true;
-      $("#user").hidden = true;
       cap.hidden = false;
       cap.querySelector("b").textContent = "DSH  /  UNIVERSE";
       $("h1").textContent = title;
@@ -324,12 +358,13 @@ export function mount(host, fetchData, fetchAccount) {
         report: stats,
         images,
         $,
-        accountInfo,
-        accountPromise,
         setUser: (name) => {
           chosenName = name;
           status.user = name;
+          storeName(name);
         },
+        beginNameEdit,
+        placeLogin,
       });
       resize();
       resume();
@@ -477,9 +512,9 @@ function createStage({
   report: s,
   images,
   $,
-  accountInfo,
-  accountPromise,
   setUser,
+  beginNameEdit,
+  placeLogin,
 }) {
   const { scene, camera, common, terminal, boot } = rig,
     { sky, smooth } = common;
@@ -560,33 +595,26 @@ function createStage({
     year = makeYear(ctx);
   const pack = makePack(ctx),
     systems = [models, tokens, year];
-  const userButton = $("#user");
-  function syncUserButton() {
-    userButton.title = user ? "修改用户名（当前：" + user + "）" : "修改用户名";
-    userButton.setAttribute("aria-label", userButton.title);
-  }
-  function renameUser() {
-    openNameDialog(viewport, {
-      current: user,
-      account: accountInfo,
-      accountPromise,
-      onSave: (name) => {
-        user = name;
-        boot.user = name;
-        setUser?.(name);
-        pack.setUser(name);
-        cardImage = null;
-        syncUserButton();
-        if (mode === "poster") go("poster");
-        else if (mode === "map" || mode === "return")
-          cap.querySelector("b").textContent =
-            "UNIVERSE  /  " + s.year + (user ? "  /  " + user : "");
-      },
+  const editButton = $("#edit-user");
+  editButton.onpointerenter = () => {
+    if (mode === "intro" && !boot.needName) boot.editHot = true;
+  };
+  editButton.onpointerleave = () => {
+    boot.editHot = false;
+  };
+  editButton.onclick = () => {
+    if (mode !== "intro" || boot.needName) return;
+    boot.editHot = false;
+    editButton.hidden = true;
+    $("#enter").hidden = true;
+    beginNameEdit?.(user, (name) => {
+      user = name;
+      boot.user = name;
+      setUser?.(name);
+      pack.setUser(name);
+      cardImage = null;
     });
-  }
-  userButton.hidden = false;
-  userButton.onclick = renameUser;
-  syncUserButton();
+  };
   const atlasViews = makeAtlas(scene, systems);
   const flight = makeFlight(camera, systems),
     portal = makePortal(renderer, terminal, scene, smooth);
@@ -656,7 +684,9 @@ function createStage({
     world?.leave?.();
     const enter = $("#enter");
     enter.hidden = true;
+    editButton.hidden = true;
     boot.hot = false;
+    boot.editHot = false;
     if (name === "intro" && mode) terminal.replay();
     down = null;
     route(name);
@@ -781,7 +811,12 @@ function createStage({
       if (space) world?.tick(clock);
       if (space) {
         if (world) world.frame(clock, dt, parallax);
-        else flight.atlas(parallax);
+        else {
+          models.preview(clock);
+          tokens.preview(clock);
+          year.preview(clock);
+          flight.atlas(parallax);
+        }
         flight.steer(world, dt);
       }
       view = flight.view;
@@ -806,12 +841,13 @@ function createStage({
       camera.position.set(0, 0, 8);
       camera.lookAt(0, 0, 0);
     }
+    const overview = !world;
     systems.forEach((w, i) => {
       const near =
         w === world &&
         (flight.progress > 0.38 ||
           view.position.distanceTo(w.root.position) < 50);
-      atlasViews[i](space || crossing, near, clock);
+      atlasViews[i](space || crossing, near, overview, clock);
     });
     sky.position.copy(view.position);
     deepSky(view, canvas.height, space || crossing);
@@ -835,7 +871,7 @@ function createStage({
     } else {
       portalAmount = portalTo;
       renderer.render(scene, view);
-      if (ready || mode === "terminal") {
+      if (!boot.needName && (ready || mode === "terminal")) {
         const enter = $("#enter");
         terminal.align(enter, viewport);
         if (enter.hidden) {
@@ -850,7 +886,17 @@ function createStage({
           )
             enter.focus({ preventScroll: true });
         }
+        if (mode === "intro") {
+          editButton.hidden = false;
+          const box = terminal.editBox(user);
+          terminal.placeRect(editButton, viewport, box.x, box.y, box.w, box.h);
+        } else {
+          editButton.hidden = true;
+        }
+      } else {
+        editButton.hidden = true;
       }
+      if (boot.needName) placeLogin?.();
       if (mode === "models") models.projectTags(view, flight.flying);
     }
   }
@@ -943,8 +989,10 @@ function createStage({
         "onpointerleave",
       ])
         canvas[key] = null;
-      for (const id of ["#go", "#back", "#reset", "#enter", "#user"])
+      for (const id of ["#go", "#back", "#reset", "#enter", "#edit-user"])
         $(id).onclick = null;
+      editButton.onpointerenter = null;
+      editButton.onpointerleave = null;
       $("#dates").onchange = null;
       release(scene, renderer);
     },

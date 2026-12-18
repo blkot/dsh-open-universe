@@ -1,9 +1,10 @@
-import { makeTitle, phosphor } from "./title.js";
+import { makeTitle, phosphor, titleEditBox } from "./title.js";
 import { makeSun } from "./sun.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { measures, populate } from "./measure.js";
 import { fmt } from "../art.js";
+import { LOW_POLY } from "./shared.js";
 
 const V = (...v) => new T.Vector3(...v);
 function mesh(parent, geometry, material, x = 0, y = 0, z = 0) {
@@ -175,7 +176,7 @@ export function makeTerminal({
       );
       c.fillStyle = "#8a95a4";
       c.fillText(
-        "Enter 确认 · 留空或输入 admin 使用默认用户（不署名）",
+        "Enter 确认 · 留空或输入 admin 使用默认用户",
         72,
         546,
         880,
@@ -185,7 +186,13 @@ export function makeTerminal({
     }
     const title = !closing && zoom > 0.38;
     const key = title
-      ? "title" + report.year + boot.font + boot.hot + boot.user + (zoom === 1)
+      ? "title" +
+        report.year +
+        boot.font +
+        boot.hot +
+        boot.user +
+        (boot.editHot ? "e" : "") +
+        (zoom === 1)
       : [
           closing,
           boot.hot,
@@ -210,6 +217,7 @@ export function makeTerminal({
         closing || zoom === 1,
         closing,
         boot.user,
+        boot.editHot,
       );
       screen.needsUpdate = true;
       return;
@@ -258,7 +266,7 @@ export function makeTerminal({
         c.textAlign = "left";
       } else {
         line("DeepSeek Harness  /  local terminal", 72, 81, grey);
-        const who = boot.user ? boot.user + "@dsh" : "local@dsh";
+        const who = boot.user ? boot.user + "@dsh" : "admin@dsh";
         c.font = "39px DshVT, monospace";
         const whoW = Math.min(c.measureText(who).width, 360);
         line(who, 72, 119, mint, 360);
@@ -406,7 +414,16 @@ export function makeTerminal({
     boot.push = zoom = 0;
     last = "";
   }
-  return { root, frame, panel, approach, align, placeRect, replay };
+  return {
+    root,
+    frame,
+    panel,
+    approach,
+    align,
+    placeRect,
+    replay,
+    editBox: (user) => titleEditBox(user, c),
+  };
 }
 
 export function makeTokens({
@@ -431,14 +448,15 @@ export function makeTokens({
   const core = makeSun(root, 1.06, mesh, true);
   glow(root, 0x3160ff, 7, 0.87);
   const coords = [
-    [-3.25, 0.3, 1.96],
+    [-2.61, 0.3, 1.58],
     [3.45, 0.15, 1.72],
-    [-2.04, 0.36, -3.48],
-    [2.35, 0.66, -3.4],
+    [-2.35, 0.36, -4.01],
+    [3.1, 0.66, -4.48],
   ];
   for (const [x, y, z] of coords) {
     const node = group(root);
     node.position.set(x, y, z);
+    node.scale.setScalar(0.82);
     bodies.push(node);
     orbit(root, Math.hypot(x, z), 0x99bcff, 0.26).position.y = y;
     const hit = sphere(node, 1.2, 0xffffff);
@@ -490,7 +508,7 @@ export function makeTokens({
     const far = target < 0,
       dist = far
         ? viewport.clientWidth < 720
-          ? Math.max(11, 16.9 / camera.aspect)
+          ? Math.max(11, 20.4 / camera.aspect)
           : Math.max(14.6, 22 / camera.aspect)
         : Math.max(target === 0 ? 5.7 : 6.7, 4.45 / camera.aspect);
     const center = far ? V() : bodies[target].position;
@@ -521,6 +539,11 @@ export function makeTokens({
     satellites: bodies,
     crowd: bodies[0],
     tick(t) {
+      animate(t);
+      core.rotation.y = t * 0.24;
+      core.material.uniforms.t.value = t;
+    },
+    preview(t) {
       animate(t);
       core.rotation.y = t * 0.24;
       core.material.uniforms.t.value = t;
@@ -564,7 +587,7 @@ export function makeYear({
   glow(root, 0xff8726, 8, 0.93);
   const earth = mesh(
     root,
-    new T.IcosahedronGeometry(0.52, 6),
+    new T.IcosahedronGeometry(0.52, LOW_POLY ? 6 : 16),
     new T.MeshBasicMaterial({ vertexColors: true }),
   );
   const pos = earth.geometry.attributes.position,
@@ -716,6 +739,21 @@ export function makeYear({
             (0.45 + 0.075 * Math.sin(t * 3)) * Math.exp(-i * 0.44)),
       );
     },
+    preview(t) {
+      sun.rotation.y = t * 0.24;
+      sun.material.uniforms.t.value = t;
+      shells.forEach(
+        (o, i) =>
+          (o.material.opacity =
+            (0.45 + 0.075 * Math.sin(t * 3)) * Math.exp(-i * 0.44)),
+      );
+      earth.position.set(
+        Math.sin(t * 0.36) * 3.36,
+        0.14,
+        Math.cos(t * 0.36) * 3.36,
+      );
+      earth.rotation.y = t * 0.65;
+    },
     frame,
     next,
     enter,
@@ -733,7 +771,7 @@ export function makeYear({
 
 // Lightweight atlas counterparts share the detailed bodies' orbital positions.
 export function makeAtlas(scene, systems) {
-  const geometry = new T.IcosahedronGeometry(1, 1);
+  const geometry = new T.IcosahedronGeometry(1, LOW_POLY ? 1 : 5);
   const palette = [
     [0xffdf99, 0xb8ef93, 0x74dcd9, 0xb0ffcc],
     [0x467aff, 0xff994a, 0xff84ae, 0x82ddff, 0xeb66c7],
@@ -755,17 +793,37 @@ export function makeAtlas(scene, systems) {
       ),
     );
     const paths = moons.map(() => orbit(proxy, 1, 0xb5c6dc, 0.32));
-    return (visible, detail, t) => {
-      root.visible = visible && detail;
-      proxy.visible = visible && !detail;
+    return (visible, detail, overview, t) => {
+      const detailed = detail || (!LOW_POLY && overview);
+      root.visible = visible && detailed;
+      proxy.visible = visible && !detailed;
       if (!proxy.visible) return;
       proxy.position.copy(root.position);
       proxy.scale.copy(root.scale);
       sun.rotation.y = t * 0.24;
       moons.forEach((moon, j) => {
         const p = moon.position.copy(satellites[j].position);
-        if (i === 2)
-          p.set(Math.sin(t * 0.36) * 3.36, 0.14, Math.cos(t * 0.36) * 3.36);
+        if (i === 0) {
+          const radii = [5.5, 4, 7.3],
+            base = [0.55, 3.43, 5.15],
+            rate = [0.68, -0.53, 0.43],
+            a = base[j] + t * 0.033 * rate[j];
+          p.set(Math.cos(a) * radii[j], 0, Math.sin(a) * radii[j]);
+        } else if (i === 1) {
+          const r = Math.hypot(p.x, p.z),
+            a = Math.atan2(p.z, p.x) + t * [0.16, 0.12, 0.09, 0.07][j];
+          p.set(
+            Math.cos(a) * r,
+            p.y + Math.sin(t * 0.9 + j) * 0.16,
+            Math.sin(a) * r,
+          );
+        } else if (i === 2) {
+          p.set(
+            Math.sin(t * 0.36) * 3.36,
+            0.14,
+            Math.cos(t * 0.36) * 3.36,
+          );
+        }
         paths[j].scale.setScalar(Math.hypot(p.x, p.z));
         paths[j].position.y = p.y;
       });

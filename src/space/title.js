@@ -137,9 +137,50 @@ function wordmark() {
   }
   return canvas;
 }
+/** Hit area of the small edit pencil beside the startup username line, in CRT pixels. */
+export function titleEditBox(user, c) {
+  c.save();
+  c.font = "49px DshVT,monospace";
+  const label = user ? user + "  /  YEAR IN TOKENS" : "YOUR YEAR IN TOKENS";
+  const width = Math.min(760, c.measureText(label).width);
+  c.restore();
+  const cx = 518 - width / 2 - 30,
+    cy = 488;
+  return { x: cx - 28, y: cy - 28, w: 56, h: 56, cx, cy };
+}
+
+function pencil(c, x, y, size, hot) {
+  const s = size;
+  c.save();
+  c.translate(x, y);
+  c.rotate(-Math.PI / 4);
+  c.shadowColor = "#ddff71";
+  c.shadowBlur = hot ? 16 : 0;
+  c.fillStyle = hot ? "#f7ffd7" : "#dfe97f";
+  c.fillRect(-s * 0.24, -s * 0.13, s * 0.52, s * 0.26);
+  c.fillRect(s * 0.28, -s * 0.13, s * 0.16, s * 0.26);
+  c.beginPath();
+  c.moveTo(-s * 0.24, -s * 0.13);
+  c.lineTo(-s * 0.54, 0);
+  c.lineTo(-s * 0.24, s * 0.13);
+  c.closePath();
+  c.fill();
+  c.shadowBlur = 0;
+  c.fillStyle = "#263010";
+  c.fillRect(s * 0.26, -s * 0.15, Math.max(2, s * 0.055), s * 0.3);
+  c.fillStyle = "#0c1209";
+  c.beginPath();
+  c.moveTo(-s * 0.46, -s * 0.035);
+  c.lineTo(-s * 0.54, 0);
+  c.lineTo(-s * 0.46, s * 0.035);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
 export function makeTitle() {
   const logo = wordmark();
-  return (c, year, hot, ready, archive = false, user = "") => {
+  return (c, year, hot, ready, archive = false, user = "", editHot = false) => {
     c.save();
     c.fillStyle = "#080e15";
     c.fillRect(0, 0, 1024, 700);
@@ -209,6 +250,7 @@ export function makeTitle() {
       c.translate(-512, -433);
       text(String(year), 433, 116);
       c.restore();
+      const editBox = titleEditBox(user, c);
       c.font = "49px DshVT,monospace";
       c.fillStyle = "#e7ef82";
       c.fillText(
@@ -217,10 +259,11 @@ export function makeTitle() {
         505,
         760,
       );
+      if (ready) pencil(c, editBox.cx, editBox.cy, 40, editHot);
     }
     c.shadowBlur = 0;
     if (ready) {
-      // Paint the key on the phosphor surface. The DOM only receives input.
+      // Paint the Enter key on the phosphor surface. The DOM only receives input.
       c.fillStyle = "#44491f";
       c.fillRect(273, 535, 494, 76);
       c.fillStyle = "#f8ffd7";

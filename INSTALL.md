@@ -1,5 +1,7 @@
 # 安装与使用
 
+本页是中文安装与更新速查；功能、数据与开发说明见 [README.zh.md](README.zh.md) 与 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
 在 DSH 的「插件 → 添加插件」输入框粘贴以下公开地址，点击「安装 → 立即启用」。无需 GitHub 账号或手动构建。适用于 DSH 0.2.2-rc.5 及以上版本。
 
 ~~~text

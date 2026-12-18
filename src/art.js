@@ -212,9 +212,13 @@ export function poster(s, user = "") {
   c.fillText("✦   DSH UNIVERSE   " + s.year, 128, 146);
   if (user) {
     c.save();
+    const owner = "Owner";
+    c.font = "700 22px DshOrbitron, sans-serif";
+    const ownerW = c.measureText(owner).width;
     c.font = "600 34px system-ui, sans-serif";
-    const plate = "✦  " + user;
-    const plateW = Math.min(760, c.measureText(plate).width) + 40;
+    const nameW = Math.min(680, c.measureText(user).width);
+    const gap = 16;
+    const plateW = 26 + ownerW + gap + nameW + 24;
     c.fillStyle = "rgba(4, 10, 24, .55)";
     c.beginPath();
     c.roundRect(128, 174, plateW, 58, 29);
@@ -222,9 +226,15 @@ export function poster(s, user = "") {
     c.strokeStyle = "rgba(205, 230, 255, .34)";
     c.lineWidth = 1.5;
     c.stroke();
-    c.fillStyle = "#eef5ff";
     c.textBaseline = "middle";
-    c.fillText(plate, 150, 202, 720);
+    c.fillStyle = "#a8d7e8";
+    c.font = "700 22px DshOrbitron, sans-serif";
+    c.fillText(owner, 154, 203);
+    c.fillStyle = "rgba(220, 235, 255, .3)";
+    c.fillRect(154 + ownerW + 7, 186, 1.5, 34);
+    c.fillStyle = "#eef5ff";
+    c.font = "600 34px system-ui, sans-serif";
+    c.fillText(user, 154 + ownerW + gap, 204, 680);
     c.restore();
   }
   c.save();
@@ -262,15 +272,5 @@ export function poster(s, user = "") {
     label(value, x, 972, 58, "white", 700, 720);
     label(detail, x, 1040, 40, "#bdcfe7", 400);
   });
-  c.textAlign = "left";
-  label(
-    "DSH  /  年度宇宙     ·     " + s.total.toLocaleString() + " tokens",
-    128,
-    1238,
-    36,
-    "#98abc8",
-
-    400,
-  );
   return a;
 }
