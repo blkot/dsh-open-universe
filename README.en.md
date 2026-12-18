@@ -1,0 +1,50 @@
+# DSH Open Universe
+
+English · [简体中文](README.md)　 [Latest release](https://github.com/blkot/dsh-open-universe/releases/latest) · [Installation](INSTALL.md) · [MIT license](LICENSE)
+
+**An unofficial, open-source recreation of [OpenRouter Universe](https://openrouter.ai/universe) for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).** Boot up a CRT terminal, fly through three star systems built from your DSH history, and return to the observatory to open your annual card pack.
+
+![The model system, usage system and annual orbit](docs/screenshots/map.jpg)
+
+OpenRouter Universe inspired the journey and visual style. This independent implementation includes the 3D scenes, local statistics, card selection rules and all 24 illustrations. It has no official affiliation with OpenRouter and requires no OpenRouter account or API key.
+
+## Install
+
+In DSH, open **Settings → Plugins → Add plugin**, paste the repository URL and select **Install → Enable now**. No build or GitHub login is required.
+
+```text
+https://github.com/blkot/dsh-open-universe
+```
+
+- **Open the plugin** from the left sidebar under New Session in DSH 0.3+. On earlier versions, open a session and choose **开始 → 年度宇宙** in the right sidebar. Requires DSH 0.2.2-rc.5 or later.
+- **Get updates** through the [DSH plugin index](https://raw.githubusercontent.com/blkot/dsh-open-universe/index/index.json). Install from this index to discover new versions in DSH. Both the repository URL and the index track published stable releases only.
+- **Display options** include a WebGL2 journey on web and desktop. A lightweight recap opens automatically when reduced motion is enabled or WebGL2 is unavailable.
+
+## A year in orbit
+
+These screenshots show the plugin running with sample data.
+
+| Boot sequence | Model system |
+| --- | --- |
+| ![CRT title screen](docs/screenshots/crt.jpg) | ![Model planets and personal rankings](docs/screenshots/models.jpg) |
+| Pick a year and sign your cards. Leave the prompt blank or enter `admin` for unsigned exports. | Fly up to a planet to see how much of your annual token usage went to that model. |
+| **Usage system** | **Annual orbit** |
+| ![Four ways to picture token usage](docs/screenshots/usage.jpg) | ![Peak day highlighted on the orbit](docs/screenshots/year.jpg) |
+| If every token were a person, how many New York Cities would they fill? | Each column marks a day. Pick an active date or jump to your busiest day. |
+| **Silver pack** | **Annual collection** |
+| ![Sealed pack at the observatory](docs/screenshots/pack.jpg) | ![Three annual cards with a foil finish on the last](docs/screenshots/cards.jpg) |
+| Use the three dots to explore in any order. View both boards and one active date to unlock the pack. | Click or drag to open. Save a single card, the collection, or a landscape or portrait PNG with your stats and all three cards. |
+
+**Three cards from a set of 24.** Model preferences, time of day and activity patterns each select one of eight cards. Your cards can change as the year unfolds. The reveal order stays the same as long as the year and earliest visible message timestamp stay the same. Any series can land the final foil slot.
+
+## Data and privacy
+
+The plugin processes visible, nonempty main sessions locally. It does not retain chat history, make extra model calls or upload your report. If signed in, your DSH display name and ID help suggest a signature. Your chosen name is saved locally and can be edited. Check the signature, model names and usage figures before sharing an image.
+
+Reports use local calendar years starting in 2026. Deleted, hidden and subagent sessions are excluded, as are records without usage data. Totals may differ from billing. The scale comparisons are illustrative.
+
+## License and credits
+
+Thanks to the OpenRouter Universe team for the original concept. The [MIT license](LICENSE) permits modification, commercial use and redistribution with the copyright and license notices retained. [Three.js](THREE-LICENSE.txt), [@noble/hashes](NOBLE-HASHES-LICENSE.txt), [Orbitron](ORBITRON-LICENSE.txt) and [VT323](VT323-LICENSE.txt) retain their own licenses.
+
+[Changelog](CHANGELOG.md) · [Development](DEVELOPMENT.md) · [Report an issue](https://github.com/blkot/dsh-open-universe/issues)

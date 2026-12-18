@@ -23,7 +23,7 @@ session.list、follow、page 将可见非空主会话历史传给当前客户端
 
 ## 文档与本地化
 
-- `README.md` 为英文主文档，`README.zh.md` 为中文文档，顶部互相链接；安装速查见 `INSTALL.md`，版本变更见 `CHANGELOG.md`。
+- `README.md` 为中文主文档，`README.en.md` 为英文文档，顶部互相链接；安装速查见 `INSTALL.md`，版本变更见 `CHANGELOG.md`。
 - `locale/en.json` 与 `locale/zh.json` 提供 DSH 插件列表使用的 `meta.title`、`meta.description` 和 `meta.detail`；`meta.detail` 分别指向对应语言的 README。`package.json` 通过 `./locale/*.json` 导出这些文件，并在 `files` 中随包发布。
 - 第三方资源许可位于根目录的 `NOBLE-HASHES-LICENSE.txt`、 `THREE-LICENSE.txt`、`ORBITRON-LICENSE.txt`、`VT323-LICENSE.txt`；24 张成就卡的判定规则位于 `docs/card-pack-expansion.md`。
 

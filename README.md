@@ -1,50 +1,50 @@
-# DSH Open Universe
+# DSH Open Universe · 年度宇宙
 
-English · [简体中文](README.zh.md)　 [Latest release](https://github.com/blkot/dsh-open-universe/releases/latest) · [Installation](INSTALL.md) · [MIT license](LICENSE)
+简体中文 · [English](README.en.md)　 [最新版本](https://github.com/blkot/dsh-open-universe/releases/latest) · [安装与更新](INSTALL.md) · [MIT 许可](LICENSE)
 
-**An unofficial, open-source recreation of [OpenRouter Universe](https://openrouter.ai/universe) for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).** Boot up a CRT terminal, fly through three star systems built from your DSH history, and return to the observatory to open your annual card pack.
+**为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 制作的 [OpenRouter Universe](https://openrouter.ai/universe) 非官方开源复刻。** 从老式 CRT 终端启程，飞过由你的模型、Token 和活跃日期构成的三座星系，最后回到观测台，拆开属于你的年度卡包。
 
-![The model system, usage system and annual orbit](docs/screenshots/map.jpg)
+![模型星系、用量星系和年度轨道全景](docs/screenshots/map.jpg)
 
-OpenRouter Universe inspired the journey and visual style. This independent implementation includes the 3D scenes, local statistics, card selection rules and all 24 illustrations. It has no official affiliation with OpenRouter and requires no OpenRouter account or API key.
+我们复刻了原作的交互旅程与视觉风格，独立实现了 3D 场景、统计规则和卡包。项目与 OpenRouter 无官方关联。完整源码、构建脚本和 24 张卡面都在仓库中，无需 OpenRouter 账号或 API 密钥。
 
-## Install
+## 安装
 
-In DSH, open **Settings → Plugins → Add plugin**, paste the repository URL and select **Install → Enable now**. No build or GitHub login is required.
+在 DSH 的 **设置 → 插件 → 添加插件** 中粘贴下方地址，选择「安装 → 立即启用」。无需 GitHub 账号或手动构建。
 
 ```text
 https://github.com/blkot/dsh-open-universe
 ```
 
-- **Open the plugin** from the left sidebar under New Session in DSH 0.3+. On earlier versions, open a session and choose **开始 → 年度宇宙** in the right sidebar. Requires DSH 0.2.2-rc.5 or later.
-- **Get updates** through the [DSH plugin index](https://raw.githubusercontent.com/blkot/dsh-open-universe/index/index.json). Install from this index to discover new versions in DSH. Both the repository URL and the index track published stable releases only.
-- **Display options** include a WebGL2 journey on web and desktop. A lightweight recap opens automatically when reduced motion is enabled or WebGL2 is unavailable.
+- **DSH 0.3 及以上** 在左侧「新会话」下方点击「年度宇宙」。较早版本从会话右侧栏的「开始 → 年度宇宙」进入。最低支持 0.2.2-rc.5。
+- **获取更新** 仓库地址指向最新正式版。希望在 DSH 内发现更新，请按[安装指南](INSTALL.md)从插件索引安装。开发提交不会触发更新。
+- **显示模式** 浏览器或桌面端支持 WebGL2 时开启 3D 旅程。启用系统的减少动态效果设置或缺少 WebGL2 时，自动使用轻量回顾。
 
-## A year in orbit
+## 从终端到观测台
 
-These screenshots show the plugin running with sample data.
+以下截图来自插件本身，使用示例数据。
 
-| Boot sequence | Model system |
+| 启程 | 模型星系 |
 | --- | --- |
-| ![CRT title screen](docs/screenshots/crt.jpg) | ![Model planets and personal rankings](docs/screenshots/models.jpg) |
-| Pick a year and sign your cards. Leave the prompt blank or enter `admin` for unsigned exports. | Fly up to a planet to see how much of your annual token usage went to that model. |
-| **Usage system** | **Annual orbit** |
-| ![Four ways to picture token usage](docs/screenshots/usage.jpg) | ![Peak day highlighted on the orbit](docs/screenshots/year.jpg) |
-| If every token were a person, how many New York Cities would they fill? | Each column marks a day. Pick an active date or jump to your busiest day. |
-| **Silver pack** | **Annual collection** |
-| ![Sealed pack at the observatory](docs/screenshots/pack.jpg) | ![Three annual cards with a foil finish on the last](docs/screenshots/cards.jpg) |
-| Use the three dots to explore in any order. View both boards and one active date to unlock the pack. | Click or drag to open. Save a single card, the collection, or a landscape or portrait PNG with your stats and all three cards. |
+| ![复古终端启动页](docs/screenshots/crt.jpg) | ![模型行星与用量榜](docs/screenshots/models.jpg) |
+| 选择年份，输入署名后按回车。留空或输入 `admin` 可以匿名导出。 | 飞近每颗行星，查看模型排名和占个人全年用量的比例。 |
+| **用量星系** | **年度轨道** |
+| ![Token 的四种换算](docs/screenshots/usage.jpg) | ![峰值日的发光轨道柱](docs/screenshots/year.jpg) |
+| 如果一个 Token 代表一个人，你这一年的用量能填满几座纽约？ | 每根光柱代表一天。选择日期查看用量，或直接飞往峰值日。 |
+| **拆开银色卡包** | **年度收藏** |
+| ![观测台前的银色卡包](docs/screenshots/pack.jpg) | ![三张年度卡与压轴闪卡](docs/screenshots/cards.jpg) |
+| 用顶部三个圆点自由切换星系。看完两张榜单并查看一个活跃日，就能返回观测台领卡。 | 点击或拖动开包，逐张揭晓。可保存单卡、合集，或将三张卡和统计一起导出为横版或竖版 PNG。 |
 
-**Three cards from a set of 24.** Model preferences, time of day and activity patterns each select one of eight cards. Your cards can change as the year unfolds. The reveal order stays the same as long as the year and earliest visible message timestamp stay the same. Any series can land the final foil slot.
+**每年三张卡，来自三个系列。** 模型偏好、活跃时段、活跃日期各有 8 张候选卡。全年数据会改变卡面，但只要年份和最早可见消息时间不变，三个系列的顺序就不变。任一系列都可能成为最后揭晓的闪卡。
 
-## Data and privacy
+## 数据与隐私
 
-The plugin processes visible, nonempty main sessions locally. It does not retain chat history, make extra model calls or upload your report. If signed in, your DSH display name and ID help suggest a signature. Your chosen name is saved locally and can be edited. Check the signature, model names and usage figures before sharing an image.
+插件在本机汇总 DSH 当前可见的非空主会话，不保存聊天历史，不额外调用模型，也不上传统计或图片。已登录时，DSH 账号显示名和 ID 用于署名提示。确认的署名保存在本机，下次可修改。分享前请检查图片中的署名、模型名及用量。
 
-Reports use local calendar years starting in 2026. Deleted, hidden and subagent sessions are excluded, as are records without usage data. Totals may differ from billing. The scale comparisons are illustrative.
+统计从 2026 年起按本地时间分年。已删除、不可见、独立子代理或缺少用量的记录不计入。Token 数可能与账单不同，星体换算仅供类比。
 
-## License and credits
+## 开源与致谢
 
-Thanks to the OpenRouter Universe team for the original concept. The [MIT license](LICENSE) permits modification, commercial use and redistribution with the copyright and license notices retained. [Three.js](THREE-LICENSE.txt), [@noble/hashes](NOBLE-HASHES-LICENSE.txt), [Orbitron](ORBITRON-LICENSE.txt) and [VT323](VT323-LICENSE.txt) retain their own licenses.
+感谢 OpenRouter Universe 团队的创意。项目采用 [MIT 许可证](LICENSE)，允许修改、商用和再分发，请保留版权与许可声明。第三方组件沿用各自许可，包括 [Three.js](THREE-LICENSE.txt)、[@noble/hashes](NOBLE-HASHES-LICENSE.txt)、[Orbitron](ORBITRON-LICENSE.txt) 和 [VT323](VT323-LICENSE.txt)。
 
-[Changelog](CHANGELOG.md) · [Development](DEVELOPMENT.md) · [Report an issue](https://github.com/blkot/dsh-open-universe/issues)
+[更新记录](CHANGELOG.md) · [开发文档](DEVELOPMENT.md) · [反馈问题](https://github.com/blkot/dsh-open-universe/issues)

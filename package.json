@@ -21,7 +21,7 @@
     "cordis.patch.yml",
     "locale/*.json",
     "README.md",
-    "README.zh.md",
+    "README.en.md",
     "INSTALL.md",
     "DEVELOPMENT.md",
     "CHANGELOG.md",
