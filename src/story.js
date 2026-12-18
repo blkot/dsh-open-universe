@@ -1,301 +1,781 @@
-import { sky, art, fmt, analogies, poster } from "./art.js";
+import { makeDeepSky } from "./space/deep-sky.js";
+import { makeRanking } from "./space/ranking.js";
+import * as T from "three";
+import { mount as flat } from "./fallback.js";
 import { report } from "./data.js";
-import css from "./style.css";
-export function mount(host, fetchData) {
-  const root = host.shadowRoot || host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${css}</style><main><canvas class="sky"></canvas><header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select></header><section aria-live="polite"></section><footer><small></small><nav></nav><div class="actions"><button id="back" aria-label="上一步">←</button><button id="next"></button></div></footer></main>`;
-  const $ = (q) => root.querySelector(q),
-    year = $("select"),
-    section = $("section"),
-    next = $("#next"),
-    back = $("#back");
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  let controller,
-    step = 0,
-    variant = 0,
-    s,
-    all,
-    frame,
-    failed,
-    visible = true;
-  function size(canvas) {
-    const { width: w, height: h } = canvas.getBoundingClientRect(),
-      d = Math.min(devicePixelRatio, 2);
-    canvas.width = w * d;
-    canvas.height = h * d;
-    const c = canvas.getContext("2d");
-    c.scale(d, d);
-    return { c, w, h };
+import { poster, fmt } from "./art.js";
+import { makeSystem } from "./space/system.js";
+import {
+  makeAtlas,
+  makeTerminal,
+  makeTokens,
+  makeYear,
+} from "./space/worlds.js";
+import { makePack, loadArt } from "./space/pack.js";
+import { tools } from "./space/shared.js";
+import scanlines from "./space/scanlines.css";
+import css from "./space/stage.css";
+
+import { makeFlight, makePortal } from "./space/flight.js";
+import orbitron from "./space/orbitron.woff2";
+import vt from "./space/vt323.woff2";
+let brand, terminalFont;
+function loadTerminalFont() {
+  if (!terminalFont && window.FontFace) {
+    const face = new FontFace("DshVT", "url(" + vt + ")");
+    document.fonts.add(face);
+    terminalFont = face.load().catch(() => document.fonts.delete(face));
   }
-  let scene,
-    last = 0;
-  function draw(t) {
-    if (!scene) return;
-    const { c, w, h } = scene;
-    c.clearRect(0, 0, w, h);
-    c.save();
-    c.translate(w / 2, h / 2);
-    const k = Math.min(w / 357, h / 278);
-    c.scale(k, k);
-    art(c, step, t / 1000);
-    c.restore();
-  }
-  function tick(t) {
-    if (!visible || !scene || motion.matches) return;
-    if (t - last > 40) {
-      draw(t);
-      last = t;
-    }
-    frame = requestAnimationFrame(tick);
-  }
-  function resize() {
-    cancelAnimationFrame(frame);
-    const { c, w, h } = size($(".sky"));
-    sky(c, w, h);
-    scene = $(".scene") ? size($(".scene")) : null;
-    draw(0);
-    tick(performance.now());
-  }
-  const obs = new ResizeObserver(resize);
-  obs.observe($("main"));
-  const io = new IntersectionObserver(([e]) => {
-    visible = e.isIntersecting;
-    resize();
+  return terminalFont;
+}
+function loadBrand() {
+  if (brand || !window.FontFace) return;
+  brand = new FontFace("DshOrbitron", "url(" + orbitron + ")", {
+    weight: "700",
   });
-  io.observe(host);
-  motion.addEventListener("change", resize);
-  function button(text, fn, parent) {
-    const el = document.createElement("button");
-    el.textContent = text;
-    el.onclick = fn;
-    parent.append(el);
-    return el;
-  }
-  function page(title, sub) {
-    section.innerHTML = "<h1></h1><p></p>";
-    $("h1").textContent = title;
-    $("p").textContent = sub;
-  }
-  function go(i) {
-    step = i;
-    variant = 0;
-    render();
-  }
-  function render() {
-    const a = analogies(s.total)[variant];
-    const titles = [
-      "你的年度宇宙",
-      "你的主星",
-      "如果把 Token 换算成…",
-      "你的时间轨迹",
-      "年度成就卡包",
-      "你的年度成就",
-      "年度星图",
-    ];
-    const subs = [
-      s.year + " 年，你和 " + s.top.length + " 个模型一起航行",
-      s.top.length + " 个模型，按 Token 用量排列",
-      a[2],
-      "一天中，" + s.hour + " 点的用量记录最多",
-      "根据模型偏好、活跃时段和频率生成",
-      "点击卡片，揭晓你的航行记录",
-      "保存图片，分享这一年的旅程",
-    ];
-    page(titles[step], subs[step]);
-    const append = (tag, txt, cls = "") => {
-      const el = document.createElement(tag);
-      el.textContent = txt;
-      el.className = cls;
-      section.append(el);
-      return el;
-    };
-    const flip = () => {
-      let n = 0;
-      for (const [i, [name, detail]] of s.cards.entries()) {
-        const el = button(
-          "",
-          () => {
-            if (el.classList.contains("open")) return;
-            el.classList.add("open");
-            el.querySelector("strong").textContent = name;
-            el.querySelector("span").textContent = detail;
-            if (++n === 3) next.textContent = "查看年度星图  →";
-          },
-          $(".cards"),
-        );
-        el.innerHTML =
-          "<i>" +
-          ["✧", "☾", "✵"][i] +
-          "</i><div><strong>" +
-          ["模型偏好", "活跃时段", "航行足迹"][i] +
-          "</strong><span>点击翻开</span></div>";
-      }
-    };
-    if (step <= 3) {
-      append("canvas", "", "scene");
-      const [name, n] = s.top[step === 1 ? variant : 0];
-      const values = [
-        fmt(s.total) + " tokens",
-        name,
-        Number(a[0].toPrecision(3)) + " " + a[1],
-        s.days + " 个活跃日",
-      ];
-      append("strong", values[step], step === 1 ? "metric model" : "metric");
-      append(
-        "div",
-        [
-          s.total.toLocaleString() +
-            " Token  ·  " +
-            s.count.toLocaleString() +
-            " 条用量记录",
-          fmt(n) +
-            " tokens  ·  占全年 " +
-            Math.round((n / s.total) * 100) +
-            "%",
-          s.total.toLocaleString() + " tokens",
-          s.peak[0] + " 达到峰值  ·  " + fmt(s.peak[1]) + " tokens",
-        ][step],
-        "detail",
-      );
-      if (step === 2 || (step === 1 && s.top.length > 1)) {
-        const len = step === 1 ? s.top.length : 3;
-        button(
-          (step === 1 ? "切换模型" : "换个比喻") +
-            "　" +
-            (variant + 1) +
-            " / " +
-            len +
-            "　↻",
-          () => {
-            variant = (variant + 1) % len;
-            render();
-          },
-          section,
-        );
-      }
-    } else if (step === 4) {
-      const pack = button(
-        "",
-        () => {
-          if (motion.matches) return go(5);
-          pack.onanimationend = (e) => {
-            if (e.animationName === "unseal" && pack.isConnected) go(5);
-          };
-          pack.classList.add("unseal");
-        },
-        section,
-      );
-      pack.className = "pack";
-      pack.innerHTML =
-        "<b>U N I V E R S E</b><i>✧</i><strong>" +
-        s.year +
-        "</strong><span>✦　3 张限定卡　✦</span>";
-    } else if (step === 5) {
-      append("div", "", "cards");
-      flip();
-    } else {
-      const img = poster(s);
-      img.className = "poster";
-      section.append(img);
-      button("重新探索　↻", () => go(0), section);
+  document.fonts.add(brand);
+  brand.load().catch(() => document.fonts.delete(brand));
+}
+const chapters = [
+  ["intro", "启程"],
+  ["map", "星图"],
+  ["models", "模型"],
+  ["tokens", "用量"],
+  ["year", "轨迹"],
+  ["pack", "开包"],
+  ["poster", "分享"],
+];
+function save(image, label) {
+  const link = document.createElement("a");
+  link.download = "DSH-Universe-" + label + ".png";
+  link.href = image.toDataURL("image/png");
+  link.click();
+}
+
+export function mount(host, fetchData) {
+  loadBrand();
+  const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let teardown = () => {},
+    cached,
+    disposed = false;
+  function boot() {
+    teardown();
+    const load = (signal, progress) =>
+      cached ||
+      fetchData(signal, progress).then((data) => {
+        if (!signal.aborted && data.all.length && !data.failed) cached = data;
+        return data;
+      });
+    if (motion.matches) {
+      teardown = flat(host, load);
+      return;
     }
-    $("small").textContent = failed
-      ? "有 " + failed + " 个会话读取失败，统计不完整"
-      : "";
-    $("nav").replaceChildren();
-    titles.forEach((title, i) => {
-      const b = button("", () => go(i), $("nav"));
-      b.title = title;
-      b.setAttribute("aria-label", title);
-      b.className = i === step ? "current" : "";
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgl2", {
+      antialias: true,
+      alpha: false,
     });
-    back.hidden = !step;
-    back.onclick = () => go(step - 1);
-    next.disabled = false;
-    next.textContent = [
-      "开始探索  →",
-      "看看用量  →",
-      "查看时间轨迹  →",
-      "领取年度卡包  →",
-      "拆开卡包  ✦",
-      "全部翻开",
-      "保存分享图  ↓",
-    ][step];
-    next.onclick = () => {
-      if (step === 5 && $(".cards button:not(.open)")) {
-        section.querySelectorAll(".cards button").forEach((b) => b.click());
+    if (!context) {
+      teardown = flat(host, load);
+      return;
+    }
+    shadow.innerHTML = `<style>${css}${scanlines}</style><main tabindex="0">
+   <header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header>
+   <button id="enter" hidden aria-label="Enter your universe">ENTER YOUR UNIVERSE</button>
+   <small id="warning"></small><div id="tags"></div><div id="map"></div>
+   <section id="caption"><b></b><h1></h1><p></p><select id="dates" aria-label="活跃日" hidden></select>
+   <div><button id="go" class="primary"></button><button id="back" hidden>返回全景</button></div></section>
+   <div id="collection" hidden>你的年度收藏</div><div id="hint"></div>
+   <div id="overlay" hidden></div><div id="announce" aria-live="polite"></div><nav></nav></main>`;
+    const $ = (q) => shadow.querySelector(q),
+      viewport = $("main"),
+      year = $("select"),
+      cap = $("#caption");
+    viewport.prepend(canvas);
+    const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
+    const controller = new AbortController(),
+      { signal } = controller;
+    const status = {
+      seen: 0,
+      count: null,
+      age: 0,
+      push: 0,
+      report: null,
+      failed: 0,
+      font: false,
+    };
+    let rig;
+    let stage,
+      rows,
+      images,
+      visible = true,
+      raf = 0,
+      last = 0;
+    const fallback = () => {
+      if (disposed || signal.aborted) return;
+      teardown();
+      teardown = flat(host, load);
+    };
+    canvas.addEventListener("webglcontextlost", fallback, { signal });
+    function draw(now) {
+      raf = 0;
+      if (!visible || !stage || signal.aborted) return;
+      try {
+        stage.frame(Math.min((now - last) / 1000, 0.083));
+        last = now;
+        raf = requestAnimationFrame(draw);
+      } catch (e) {
+        console.error("Universe rendering failed", e);
+        fallback();
+      }
+    }
+    function resume() {
+      if (!raf && visible && stage) raf = requestAnimationFrame(draw);
+    }
+    const io = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      resume();
+    });
+    io.observe(host);
+    function resize() {
+      const w = viewport.clientWidth,
+        h = viewport.clientHeight;
+      if (!w || !h) return;
+      renderer.setPixelRatio(
+        Math.min(devicePixelRatio, 1.75, Math.sqrt(3200000 / (w * h))),
+      );
+      renderer.setSize(w, h, false);
+      stage?.resize();
+    }
+    const observer = new ResizeObserver(resize);
+    observer.observe(viewport);
+    resize();
+    function showMessage(title, msg, action) {
+      status.error = rows ? "no usage for this year" : "session read failed";
+      cap.hidden = false;
+      cap.querySelector("b").textContent = "DSH  /  UNIVERSE";
+      $("h1").textContent = title;
+      $("p").textContent = msg;
+      $("#go").hidden = !action;
+      $("#go").textContent = "重新读取";
+      $("#go").onclick = action || null;
+      $("#back").hidden = $("#dates").hidden = true;
+    }
+    function changeYear() {
+      if (stage !== loading) {
+        stage?.dispose();
+        status.age = status.push = 0;
+        rig = makeRig(status);
+      }
+      stage = null;
+      $("#enter").hidden = true;
+      for (const id of ["#tags", "#map", "#hint", "#overlay", "nav"])
+        $(id).replaceChildren();
+      $("#overlay").hidden = $("#collection").hidden = true;
+      $("#reset").hidden = true;
+      viewport.dataset.scene = "intro";
+      const stats = report(rows, +year.value);
+      status.error = null;
+      status.report = stats;
+      if (!stats) {
+        stage = loading;
+        resize();
+        resume();
+        showMessage(year.value + " 年暂无记录", "有用量记录后再来探索。", boot);
         return;
       }
-      if (step === 4) return $(".pack").click();
-      if (step !== 6) return go(step + 1);
-      const link = document.createElement("a");
-      link.href = $(".poster").toDataURL();
-      link.download = "DSH-Universe-" + s.year + ".png";
-      link.click();
-    };
-    resize();
-  }
-  function select() {
-    s = report(all, +year.value);
-    if (s) return go(0);
-    cancelAnimationFrame(frame);
-    scene = null;
-    $("nav").replaceChildren();
-    back.hidden = true;
-    page(year.value + " 年暂无记录", "有模型用量后，再来探索你的宇宙。");
-    next.textContent = "重新读取";
-    next.onclick = start;
-  }
-  year.onchange = select;
-  async function start() {
-    controller?.abort();
-    controller = new AbortController();
-    const { signal } = controller;
-    next.disabled = true;
-    next.textContent = "正在读取…";
-    back.hidden = true;
-    page("正在绘制星图", "读取 DSH 可见会话的用量记录");
-    try {
-      const data = await fetchData(signal, (i, n) => {
-        $("p").textContent = "已读取 " + i + " / " + n + " 个会话";
+      $("#reset").hidden = $("#go").hidden = false;
+      stage = createStage({
+        rig,
+        renderer,
+        canvas,
+        viewport,
+        cap,
+        report: stats,
+        images,
+        $,
       });
-      if (signal.aborted) return;
-      all = data.all;
-      failed = data.failed;
-      if (failed && !all.length) throw Error();
-      const years = new Set(
-        Array.from(
-          { length: Math.max(1, new Date().getFullYear() - 2025) },
-          (_, i) => 2026 + i,
-        ),
-      );
-      year.replaceChildren(
-        ...[...years]
-          .filter((y) => y >= 2026)
-          .sort((a, b) => b - a)
-          .map((y) => new Option(y, y)),
-      );
-      if (all.length)
+      resize();
+      resume();
+    }
+    year.disabled = true;
+    $("#reset").hidden = true;
+    cap.hidden = $("#overlay").hidden = $("#collection").hidden = true;
+    viewport.dataset.scene = "boot";
+    $("#announce").textContent = "启动观测台，读取会话记录";
+    const typeReady = Promise.resolve(loadTerminalFont()).then(() => {
+      status.font = true;
+    });
+    const still = new T.Vector2();
+    const loading = {
+      resize() {
+        rig.camera.aspect =
+          Math.max(1, viewport.clientWidth) /
+          Math.max(1, viewport.clientHeight);
+      },
+      frame(dt) {
+        const { camera, terminal, scene, common } = rig;
+        camera.updateProjectionMatrix();
+        common.sky.visible = false;
+        terminal.approach(dt);
+        terminal.frame(status.age, dt, still);
+        renderer.setClearColor(0x02050f);
+        renderer.render(scene, camera);
+      },
+      dispose() {
+        release(rig.scene, renderer);
+      },
+    };
+    async function init() {
+      try {
+        const [data, art] = await Promise.all([
+          load(signal, (i, n) => {
+            if (!signal.aborted) {
+              status.seen = i;
+              status.count = n;
+              if (i === n || i % 25 === 0)
+                $("#announce").textContent =
+                  "已读取 " + i + " / " + n + " 个会话";
+            }
+          }),
+          loadArt(),
+          typeReady,
+        ]);
+        if (signal.aborted) return;
+        if (data.failed && !data.all.length) throw Error("No readable history");
+
+        status.failed = data.failed;
+        status.count ??= status.seen;
+        images = art;
+        rows = data.all;
+        $("#warning").textContent = data.failed
+          ? data.failed + " 个会话读取失败，统计不完整"
+          : "";
+        const latest = Math.max(2026, new Date().getFullYear());
+        for (let y = latest; y >= 2026; y--) year.add(new Option(y, y));
         year.value =
-          [...year.options].find((o) => report(all, +o.value))?.value ||
-          year.value;
-      next.disabled = false;
-      select();
-    } catch {
-      if (signal.aborted) return;
-      page("暂时无法读取用量", "请检查 DSH 会话连接后重试。");
-      next.disabled = false;
-      next.textContent = "重试";
-      next.onclick = start;
+          [...year.options].find((o) =>
+            rows.some((r) => new Date(r.time).getFullYear() === +o.value),
+          )?.value || latest;
+        year.disabled = false;
+        year.onchange = changeYear;
+      } catch (e) {
+        if (!signal.aborted)
+          showMessage("未能载入年度宇宙", "请检查会话连接后重试。", boot);
+        return;
+      }
+      try {
+        changeYear();
+      } catch (e) {
+        console.error("Universe initialization failed", e);
+        fallback();
+      }
+    }
+    teardown = () => {
+      controller.abort();
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      io.disconnect();
+      stage?.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      shadow.replaceChildren();
+    };
+    try {
+      rig = makeRig(status);
+      stage = loading;
+      resize();
+      stage.frame(0);
+      resume();
+      requestAnimationFrame(() => {
+        if (!signal.aborted) init();
+      });
+    } catch (e) {
+      console.error("Observatory initialization failed", e);
+      fallback();
     }
   }
-  start();
+  boot();
+  motion.addEventListener("change", boot);
   return () => {
-    controller.abort();
-    obs.disconnect();
-    io.disconnect();
-    motion.removeEventListener("change", resize);
-    cancelAnimationFrame(frame);
-    root.replaceChildren();
+    disposed = true;
+    motion.removeEventListener("change", boot);
+    teardown();
   };
+}
+
+function makeRig(boot) {
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(38, 1, 0.035, 400);
+  const common = tools(scene);
+  const terminal = makeTerminal({ ...common, scene, camera, boot });
+  return { scene, camera, common, terminal, boot };
+}
+function createStage({
+  rig,
+  renderer,
+  canvas,
+  viewport,
+  cap,
+  report: s,
+  images,
+  $,
+}) {
+  const { scene, camera, common, terminal, boot } = rig,
+    { sky, smooth } = common;
+  const pointer = new T.Vector2(),
+    cursor = new T.Vector2(),
+    follow = new T.Vector2(),
+    parallax = new T.Vector2(),
+    tags = $("#tags"),
+    overlay = $("#overlay"),
+    map = $("#map");
+  const active = new AbortController();
+  const debug = () => viewport.hasAttribute("data-debug");
+  function syncControls() {
+    $("header select").disabled = !debug() && mode !== "intro";
+  }
+  $("header b").addEventListener(
+    "click",
+    (e) => {
+      if (e.shiftKey) {
+        viewport.toggleAttribute("data-debug");
+        syncControls();
+      }
+    },
+    { signal: active.signal },
+  );
+  let mode,
+    world,
+    down,
+    clock = 0,
+    started = 0,
+    cardImage,
+    transition;
+  function details(text) {
+    const segments = text.split(/\s+·\s+/);
+    $("p").replaceChildren(
+      ...segments.map((value) => {
+        const item = document.createElement("span");
+        for (const part of value.split(/(\d[\d,]*(?:\.\d+)?[KMBT%]?)/g)) {
+          if (/^\d/.test(part)) {
+            const number = document.createElement("strong");
+            number.textContent = part;
+            item.append(number);
+          } else item.append(part);
+        }
+        return item;
+      }),
+    );
+  }
+  function describe(kicker, title, detail, label, next, back) {
+    cap.hidden = false;
+    cap.querySelector("b").textContent = kicker;
+    $("h1").textContent = title;
+    details(detail);
+    $("#go").textContent = label;
+    $("#go").onclick = next;
+    $("#back").hidden = !back;
+    $("#back").onclick = back || null;
+  }
+  const ctx = {
+    ...common,
+    scene,
+    camera,
+    canvas,
+    viewport,
+    cap,
+    $,
+    report: s,
+    go,
+    describe,
+    details,
+    images,
+    save,
+  };
+  const models = makeSystem(ctx),
+    tokens = makeTokens(ctx),
+    year = makeYear(ctx);
+  const pack = makePack(ctx),
+    systems = [models, tokens, year];
+  const atlasViews = makeAtlas(scene, systems);
+  const flight = makeFlight(camera, systems),
+    portal = makePortal(renderer, terminal, scene, smooth);
+  const desk = camera.clone();
+  const deepSky = makeDeepSky(common);
+  let ranking, measure;
+  const inSpace = (name) =>
+    [
+      "map",
+      "return",
+      "models",
+      "tokens",
+      "year",
+      "ranking",
+      "measure",
+    ].includes(name);
+  let travelUntil = 0,
+    portalFrom = 0,
+    portalTo = 0,
+    portalTime = 0,
+    portalAmount = 0;
+  function route(name) {
+    const was = inSpace(mode),
+      will = inSpace(name);
+    const through =
+      (will && portalAmount < 1 && (was || world === terminal)) ||
+      (was && worlds[name] === terminal);
+    portalFrom = portalAmount;
+    portalTo = will ? 1 : 0;
+    portalTime = through
+      ? Math.abs(portalTo - portalFrom) * (will ? 2.35 : 1.85)
+      : 0;
+    if (!portalTime) portalAmount = portalTo;
+    transition = mode === "terminal" && name === "pack" ? "emerge" : null;
+    if (will && was) {
+      flight.fly(1.52, mode === "map" || name === "return" ? 9 : 20);
+    } else flight.fly(0);
+    travelUntil =
+      clock +
+      Math.max(portalTime, transition ? 1.46 : 0, was && will ? 1.1 : 0);
+    viewport.toggleAttribute("data-travel", clock < travelUntil);
+  }
+  const worlds = {
+    intro: terminal,
+    models,
+    tokens,
+    year,
+    pack,
+    terminal,
+    ranking: models,
+    measure: tokens,
+  };
+  const labels = ["模型星系", "Token 星系", "年度轨道"].map((name) => {
+    const b = document.createElement("span");
+    b.textContent = name;
+    map.append(b);
+    return b;
+  });
+  for (const [name, label] of chapters) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = () => go(name);
+    b.dataset.scene = name;
+    $("nav").append(b);
+  }
+  function go(name) {
+    world?.leave?.();
+    const enter = $("#enter");
+    enter.hidden = true;
+    boot.hot = false;
+    if (name === "intro" && mode) terminal.replay();
+    down = null;
+    route(name);
+    if (transition === "emerge") desk.copy(camera);
+    mode = name;
+    world = worlds[name];
+    started = clock;
+    viewport.dataset.scene = name;
+    syncControls();
+    $("#back").textContent = name === "poster" ? "重新启程 ↻" : "返回全景";
+    if ((name === "map" || name === "return") && !models.ready) {
+      models.reset(clock);
+      models.frame(clock, 0, parallax);
+      models.ready = true;
+    }
+    const navName =
+      { ranking: "models", measure: "tokens", return: "map", terminal: "pack" }[
+        mode
+      ] || mode;
+    for (const el of $("nav").children)
+      el.setAttribute("aria-current", String(el.dataset.scene === navName));
+    const atlas = mode === "map" || mode === "return";
+    terminal.root.position.setScalar(0);
+    terminal.root.scale.setScalar(1);
+    camera.updateProjectionMatrix();
+    tags.hidden = true;
+    map.hidden = !atlas;
+    cap.hidden = $("#dates").hidden = overlay.hidden = true;
+    overlay.replaceChildren();
+    $("#reset").onclick = () => go(mode);
+    if (mode === "intro" || mode === "terminal") {
+      const archive = mode === "terminal";
+      enter.textContent = archive ? "领取卡包" : "ENTER YOUR UNIVERSE";
+      enter.setAttribute("aria-label", enter.textContent);
+      $("#go").onclick = null;
+      enter.onpointerenter = () => (boot.hot = true);
+      enter.onpointerleave = () => (boot.hot = false);
+      enter.onclick = () => {
+        if (!enter.hidden) go(archive ? "pack" : "map");
+      };
+      $("#announce").textContent = archive
+        ? "你的年度卡包"
+        : "DeepSeek Harness Universe " + s.year + " · 正在绘制星图";
+    } else if (atlas) {
+      const end = mode === "return";
+      describe(
+        "UNIVERSE  /  " + s.year,
+        end ? "还有最后一站" : "三座星系，一年航程",
+        end
+          ? "观测台 · 三张年度卡"
+          : s.top.length +
+              " 个模型　·　" +
+              fmt(s.total) +
+              " tokens　·　" +
+              s.days +
+              " 个活跃日",
+        end ? "返回观测台 →" : "飞入 →",
+        () => go(end ? "terminal" : "models"),
+      );
+    } else if (mode === "ranking") {
+      models.reset(clock);
+      overlay.hidden = false;
+      ranking ??= makeRanking(s, models.champion, renderer);
+      overlay.append(ranking.board);
+      ranking.board.querySelector("ol").scrollTop = 0;
+      describe(
+        "MODEL SYSTEM",
+        "共 " + s.top.length + " 个模型",
+        "按全年 Token 用量排序",
+        "探索用量 →",
+        () => go("tokens"),
+      );
+    } else if (mode === "measure") {
+      tokens.enter(clock);
+      overlay.hidden = false;
+      measure ??= makeRanking(s, tokens.crowd, renderer, true);
+      overlay.append(measure.board);
+      measure.board.querySelector("ol").scrollTop = 0;
+      describe("MEASURE", "用量星图", "", "年度轨道 →", () => go("year"));
+    } else if (mode === "poster") {
+      overlay.hidden = false;
+      cardImage ??= poster(s);
+      overlay.append(cardImage);
+      describe(
+        "DSH  /  " + s.year,
+        "年度星图",
+        "图片仅保存到本机，包含首位模型名和峰值日。",
+        "保存分享图 ↓",
+        () => save(cardImage, s.year),
+        () => go("intro"),
+      );
+    } else world.enter(clock);
+  }
+  function resize() {
+    camera.aspect =
+      Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight);
+    camera.updateProjectionMatrix();
+    flight.layout();
+    models.resize();
+    pack.resize();
+  }
+  function frame(dt) {
+    clock += dt;
+    cursor.lerp(pointer, 1 - Math.exp(-7 * dt));
+    // Dampen only passive camera movement. Picking, dragging and foil tilt stay responsive.
+    follow.lerp(pointer, 1 - Math.exp(-4.5 * dt));
+    parallax.copy(follow).multiplyScalar(0.42);
+    const elapsed = clock - started;
+    const ready = mode === "intro" && terminal.approach(dt);
+    sky.rotation.y = clock * 0.005;
+    const space = inSpace(mode),
+      crossing = elapsed < portalTime;
+    const emerging = transition === "emerge" && elapsed < 1.46;
+    viewport.toggleAttribute("data-travel", clock < travelUntil);
+    sky.visible = space || world === pack || mode === "poster" || crossing;
+    terminal.root.visible = world === terminal && !crossing;
+    pack.root.visible = world === pack;
+
+    camera.updateProjectionMatrix();
+    let view = camera;
+    if (space || crossing) {
+      if (space) world?.tick(clock);
+      if (space) {
+        if (world) world.frame(clock, dt, parallax);
+        else flight.atlas(parallax);
+        flight.steer(world, dt);
+      }
+      view = flight.view;
+      if (!world) {
+        systems.forEach((w, i) => {
+          const v = w.root.position.clone().project(view);
+          labels[i].style.left = (1 + v.x) * 50 + "%";
+          labels[i].style.top =
+            (1 - v.y) * 50 + (camera.aspect < 1.05 ? 6 : 10) + "%";
+        });
+      }
+    } else if (world === terminal)
+      terminal.frame(
+        mode === "intro" ? boot.age : 2 + elapsed,
+        dt,
+        parallax,
+        mode === "terminal",
+      );
+    else if (world === pack) {
+      pack.frame(clock, dt, cursor);
+    } else {
+      camera.position.set(0, 0, 8);
+      camera.lookAt(0, 0, 0);
+    }
+    systems.forEach((w, i) => {
+      const near =
+        w === world &&
+        (flight.progress > 0.38 ||
+          view.position.distanceTo(w.root.position) < 50);
+      atlasViews[i](space || crossing, near, clock);
+    });
+    sky.position.copy(view.position);
+    deepSky(view, canvas.height, space || crossing);
+    renderer.setClearColor(mode === "pack" ? 0x050815 : 0x02050f);
+    viewport.toggleAttribute(
+      "data-crt",
+      crossing ? portalAmount > 0.78 : space,
+    );
+    if (mode === "ranking" && !crossing) ranking.paint(clock);
+    if (mode === "measure" && !crossing) measure.paint(clock);
+    if (emerging) {
+      portal.emerge(camera, desk, pack.root, sky, elapsed / 1.46);
+      return;
+    }
+    if (crossing) {
+      portalAmount =
+        portalFrom + ((portalTo - portalFrom) * elapsed) / portalTime;
+      camera.updateProjectionMatrix();
+      terminal.frame(2 + elapsed, dt, parallax, mode === "terminal");
+      portal.render(view, camera, portalAmount, portalTo === 1);
+    } else {
+      portalAmount = portalTo;
+      renderer.render(scene, view);
+      if (ready || mode === "terminal") {
+        const enter = $("#enter");
+        terminal.align(enter, viewport);
+        if (enter.hidden) {
+          enter.hidden = false;
+          $("#announce").textContent =
+            mode === "terminal"
+              ? "按 Enter 领取年度卡包"
+              : "星图就绪，按 Enter 进入宇宙";
+          if (
+            document.activeElement === document.body ||
+            viewport.getRootNode().activeElement === viewport
+          )
+            enter.focus({ preventScroll: true });
+        }
+      }
+      if (mode === "models") models.projectTags(view, flight.flying);
+    }
+  }
+  function coords(e) {
+    const r = canvas.getBoundingClientRect();
+    pointer.set(
+      (2 * (e.clientX - r.left)) / r.width - 1,
+      1 - (2 * (e.clientY - r.top)) / r.height,
+    );
+  }
+  canvas.onpointerdown = (e) => {
+    if (down) return;
+    viewport.focus({ preventScroll: true });
+    coords(e);
+    canvas.setPointerCapture(e.pointerId);
+    down = { x: e.clientX, y: e.clientY, id: e.pointerId, total: 0, dx: 0 };
+  };
+  canvas.onpointermove = (e) => {
+    coords(e);
+    if (!down || down.id !== e.pointerId) return;
+    const dx = e.clientX - down.x,
+      dy = e.clientY - down.y;
+    down.total += Math.hypot(dx, dy);
+    down.dx += dx;
+    down.x = e.clientX;
+    down.y = e.clientY;
+    if (transition === "emerge" && clock - started < 1.46) return;
+    if (mode !== "ranking" && mode !== "measure")
+      world?.drag?.(world === pack ? down.dx : dx, dy);
+  };
+  canvas.onpointerup = (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    const d = down;
+    down = null;
+    coords(e);
+    if (clock < travelUntil) return;
+    if (world === pack) pack.release(pointer, d.dx, d.total);
+    else if (d.total < 6 && mode !== "ranking" && mode !== "measure") {
+      world?.pick?.(pointer, flight.view);
+    }
+  };
+  canvas.onpointercancel = () => {
+    pack.cancel();
+    down = null;
+  };
+  canvas.onpointerleave = () => {
+    if (!down) pointer.set(0, 0);
+  };
+  viewport.addEventListener(
+    "keydown",
+    (e) => {
+      if (
+        e.target.tagName === "SELECT" ||
+        (e.target.tagName === "BUTTON" && e.key !== "ArrowRight")
+      )
+        return;
+      if (
+        clock < travelUntil ||
+        e.repeat ||
+        (mode === "intro" && e.key !== "Enter")
+      )
+        return;
+      if (["ArrowRight", "Enter", " "].includes(e.key)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (mode === "intro" || mode === "terminal") $("#enter").click();
+        else if (mode === "pack") {
+          if (transition !== "emerge" || clock - started >= 1.46) pack.next();
+        } else $("#go").click();
+      }
+    },
+    { signal: active.signal },
+  );
+  resize();
+  go("intro");
+  return {
+    frame,
+    resize,
+    dispose() {
+      active.abort();
+      pack.dispose();
+      portal.dispose();
+      viewport.removeAttribute("data-travel");
+      viewport.removeAttribute("data-crt");
+      for (const key of [
+        "onpointerup",
+        "onpointerdown",
+        "onpointermove",
+        "onpointercancel",
+        "onpointerleave",
+      ])
+        canvas[key] = null;
+      for (const id of ["#go", "#back", "#reset", "#enter"])
+        $(id).onclick = null;
+      $("#dates").onchange = null;
+      release(scene, renderer);
+    },
+  };
+}
+
+function release(scene, renderer) {
+  const assets = new Set();
+  scene.traverse((obj) => {
+    if (obj.geometry) assets.add(obj.geometry);
+    if (obj.isInstancedMesh) assets.add(obj);
+    if (obj.material) {
+      assets.add(obj.material);
+      if (obj.material.map) assets.add(obj.material.map);
+      for (const item of Object.values(obj.material.uniforms || {}))
+        if (item.value?.isTexture) assets.add(item.value);
+    }
+  });
+  assets.forEach((o) => o.dispose());
+  scene.clear();
+  renderer.renderLists.dispose();
 }

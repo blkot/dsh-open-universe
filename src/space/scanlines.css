@@ -1,0 +1,46 @@
+/* Mask only the UI's painted pixels. The nav is masked once as a unit.
+   The WebGL canvas, 3D summary cards and exported artwork stay independent. */
+header > b,
+header > button,
+select,
+nav,
+#tags > button,
+#map > span,
+#caption > :is(b, h1, p),
+#caption button,
+#hint > button,
+#collection,
+#warning,
+main > section[aria-live] > :is(h1, p, .metric, .detail, button:not(.pack)),
+footer > :is(small, .actions) {
+  mask-clip: no-clip;
+  mask-image: repeating-linear-gradient(
+    to bottom,
+    #000 0 1px,
+    rgb(0 0 0 / 89%) 1px 3px,
+    #000 3px 5px,
+    rgb(0 0 0 / 89%) 5px 6px,
+    #000 6px 7px
+  );
+}
+
+/* Start with an unfiltered observatory. Never mask an entire scene. */
+main:not([data-scene]) *,
+main[data-scene="intro"] * {
+  mask-image: none !important;
+}
+main:not([data-debug]) nav,
+main:not([data-debug]) #reset,
+main:not([data-debug]):not([data-scene="poster"]) #back {
+  display: none;
+}
+header b {
+  pointer-events: auto;
+  user-select: none;
+}
+header select:disabled {
+  opacity: 1;
+  color: inherit;
+  cursor: default;
+  appearance: none;
+}

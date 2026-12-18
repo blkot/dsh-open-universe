@@ -95,6 +95,19 @@ const rank = (m) =>
 export function report(all, year) {
   let total = 0,
     count = 0;
+  const dayMs = 86400000;
+  const jan = Date.UTC(year, 0, 1);
+  const calendar = Array.from(
+    { length: (Date.UTC(year + 1, 0, 1) - jan) / dayMs },
+    (_, index) => {
+      const day = new Date(jan + index * dayMs);
+      return {
+        index,
+        label: day.getUTCMonth() + 1 + "月" + day.getUTCDate() + "日",
+        tokens: 0,
+      };
+    },
+  );
   const days = new Map(),
     models = new Map(),
     hours = new Map();
@@ -104,6 +117,9 @@ export function report(all, year) {
     if (d.getFullYear() !== year) continue;
     total += tokens;
     count++;
+    calendar[
+      (Date.UTC(year, d.getMonth(), d.getDate()) - jan) / dayMs
+    ].tokens += tokens;
     add(days, d.getMonth() + 1 + "月" + d.getDate() + "日", tokens);
     add(models, model, tokens);
     add(hours, d.getHours(), 1);
@@ -120,6 +136,7 @@ export function report(all, year) {
     hour,
     share,
     days: daysCount,
+    calendar,
     peak: rank(days)[0],
     year,
     cards: [

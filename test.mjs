@@ -77,10 +77,20 @@ test("原生插件与预构建客户端使用同一包名", async () => {
   const { runInNewContext } = await import("node:vm");
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
   assert.equal(pkg.name, "dsh-open-universe");
-  assert.ok(readFileSync(pkg.dsh.bundle.patch, "utf8").includes("name: '" + pkg.name + "'"));
+  assert.ok(
+    readFileSync(pkg.dsh.bundle.patch, "utf8").includes(
+      "name: '" + pkg.name + "'",
+    ),
+  );
   let loaded;
   runInNewContext(readFileSync(pkg.exports["./client"], "utf8"), {
-    window: { __ModuleLoader__: { load: (entry) => { loaded = entry; } } },
+    window: {
+      __ModuleLoader__: {
+        load: (entry) => {
+          loaded = entry;
+        },
+      },
+    },
   });
   assert.equal(loaded.id, pkg.name);
   assert.equal(loaded.factory(() => ({})).name, pkg.name);
@@ -88,10 +98,107 @@ test("原生插件与预构建客户端使用同一包名", async () => {
 
 import { stableReleases } from "./scripts/publish-index.mjs";
 test("索引只列出已发布正式版并按语义版本排序", () => {
-  const release = (tag_name, extra) => ({ tag_name, published_at: "2026-12-18T00:00:00Z", ...extra });
-  assert.deepEqual(stableReleases([
-    release("v0.1.9"), release("v0.1.10"), release("main"), release("v0.2.0-beta.1"),
-    release("v1.0.0", { draft: true }), release("v2.0.0", { prerelease: true }),
-    release("v3.0.0", { published_at: null }),
-  ]).map(r => r.tag_name), ["v0.1.10","v0.1.9"]);
+  const release = (tag_name, extra) => ({
+    tag_name,
+    published_at: "2026-12-18T00:00:00Z",
+    ...extra,
+  });
+  assert.deepEqual(
+    stableReleases([
+      release("v0.1.9"),
+      release("v0.1.10"),
+      release("main"),
+      release("v0.2.0-beta.1"),
+      release("v1.0.0", { draft: true }),
+      release("v2.0.0", { prerelease: true }),
+      release("v3.0.0", { published_at: null }),
+    ]).map((r) => r.tag_name),
+    ["v0.1.10", "v0.1.9"],
+  );
+});
+
+test("日轨包含闰日与年末空白，柱高源数据和总量相符", () => {
+  const row = (month, day, tokens) => ({
+    time: new Date(2028, month - 1, day, 23).getTime(),
+    tokens,
+    model: "A",
+  });
+  const s = report([row(2, 29, 120), row(2, 29, 30), row(3, 1, 20)], 2028);
+  assert.equal(s.calendar.length, 366);
+  assert.deepEqual(s.calendar[59], {
+    index: 59,
+    label: "2月29日",
+    tokens: 150,
+  });
+  assert.equal(s.calendar[60].tokens, 20);
+  assert.deepEqual(s.calendar[365], {
+    index: 365,
+    label: "12月31日",
+    tokens: 0,
+  });
+  assert.equal(
+    s.calendar.reduce((n, d) => n + d.tokens, 0),
+    s.total,
+  );
+  assert.equal(s.days, 2);
+  assert.deepEqual(s.peak, ["2月29日", 150]);
+});
+test("年度成就根据模型偏好、时段和活跃日变化", () => {
+  const rows = Array.from({ length: 30 }, (_, i) => ({
+    time: new Date(2026, 0, i + 1, 8).getTime(),
+    tokens: 5,
+    model: i % 2 ? "A" : "B",
+  }));
+  const r = report(rows, 2026);
+  assert.equal(r.calendar.length, 365);
+  assert.deepEqual(
+    r.cards.map((c) => c[0]),
+    ["星际旅行家", "晨光捕手", "长航探索家"],
+  );
+  assert.deepEqual(
+    report(rows.slice(0, 1), 2026).cards.map((c) => c[0]),
+    ["恒星守望者", "晨光捕手", "星图绘制者"],
+  );
+});
+
+import { makeFlight } from "./src/space/flight.js";
+import { Group, PerspectiveCamera, Vector2 } from "three";
+
+test("retargeting a flight preserves momentum and leaves each system in place", () => {
+  const camera = new PerspectiveCamera(38, 0.46, 0.035, 400);
+  const systems = [0, 1, 2].map(() => ({ root: new Group() }));
+  const flight = makeFlight(camera, systems);
+  flight.layout();
+  const fixed = systems.map((w) => w.root.position.clone());
+  flight.atlas(new Vector2());
+  flight.steer(null, 1 / 60);
+  camera.position.set(0, 9, 22);
+  flight.fly(1.52, 9);
+  for (let i = 0; i < 24; i++) flight.steer(systems[0], 1 / 60);
+  const prev = flight.view.position.clone();
+  flight.steer(systems[0], 1 / 60);
+  const here = flight.view.position.clone();
+  flight.fly(1.52, 20);
+  flight.steer(systems[1], 1 / 60);
+  const next = flight.view.position.clone();
+  assert.ok(next.sub(here).distanceTo(here.clone().sub(prev)) < 0.3);
+  for (let i = 0; i < 130; i++) flight.steer(systems[1], 1 / 60);
+  assert.ok(
+    flight.view.position.distanceTo(
+      camera.position
+        .clone()
+        .multiplyScalar(systems[1].root.scale.x)
+        .add(fixed[1]),
+    ) < 0.001,
+  );
+  systems.forEach((w, i) => assert.ok(w.root.position.equals(fixed[i])));
+});
+
+import { measures } from "./src/space/measure.js";
+test("用量星图按所选年份的 Token 数换算四个尺度", () => {
+  assert.deepEqual(
+    measures(51900000).map((item) => item.title.split(" ")[0]),
+    ["6.3", "5,775", "2", "371"],
+  );
+  assert.notEqual(measures(1)[0].title, measures(0)[0].title);
 });

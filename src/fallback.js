@@ -1,0 +1,314 @@
+import { sky, art, fmt, analogies, poster } from "./art.js";
+import { report } from "./data.js";
+import scanlines from "./space/scanlines.css";
+import css from "./style.css";
+export function mount(host, fetchData) {
+  const root = host.shadowRoot || host.attachShadow({ mode: "open" });
+  root.innerHTML = `<style>${css}${scanlines}</style><main><canvas class="sky"></canvas><header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select></header><section aria-live="polite"></section><footer><small></small><nav></nav><div class="actions"><button id="back" aria-label="上一步">←</button><button id="next"></button></div></footer></main>`;
+  const $ = (q) => root.querySelector(q),
+    year = $("select"),
+    section = $("section"),
+    next = $("#next"),
+    back = $("#back");
+  const view = $("main");
+  function syncControls() {
+    year.disabled = step !== 0 && !view.hasAttribute("data-debug");
+  }
+  $("header b").onclick = (e) => {
+    if (e.shiftKey) {
+      view.toggleAttribute("data-debug");
+      syncControls();
+    }
+  };
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let controller,
+    step = 0,
+    variant = 0,
+    s,
+    all,
+    frame,
+    failed,
+    visible = true;
+  function size(canvas) {
+    const { width: w, height: h } = canvas.getBoundingClientRect(),
+      d = Math.min(devicePixelRatio, 2);
+    canvas.width = w * d;
+    canvas.height = h * d;
+    const c = canvas.getContext("2d");
+    c.scale(d, d);
+    return { c, w, h };
+  }
+  let scene,
+    last = 0;
+  function draw(t) {
+    if (!scene) return;
+    const { c, w, h } = scene;
+    c.clearRect(0, 0, w, h);
+    c.save();
+    c.translate(w / 2, h / 2);
+    const k = Math.min(w / 357, h / 278);
+    c.scale(k, k);
+    art(c, step, t / 1000);
+    c.restore();
+  }
+  function tick(t) {
+    if (!visible || !scene || motion.matches) return;
+    if (t - last > 40) {
+      draw(t);
+      last = t;
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  function resize() {
+    cancelAnimationFrame(frame);
+    const { c, w, h } = size($(".sky"));
+    sky(c, w, h);
+    scene = $(".scene") ? size($(".scene")) : null;
+    draw(0);
+    tick(performance.now());
+  }
+  const obs = new ResizeObserver(resize);
+  obs.observe($("main"));
+  const io = new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting;
+    resize();
+  });
+  io.observe(host);
+  motion.addEventListener("change", resize);
+  function button(text, fn, parent) {
+    const el = document.createElement("button");
+    el.textContent = text;
+    el.onclick = fn;
+    parent.append(el);
+    return el;
+  }
+  function page(title, sub) {
+    section.innerHTML = "<h1></h1><p></p>";
+    $("h1").textContent = title;
+    $("p").textContent = sub;
+  }
+  function go(i) {
+    step = i;
+    view.dataset.scene = i === 0 ? "intro" : "chapter";
+    syncControls();
+    variant = 0;
+    render();
+  }
+  function render() {
+    const a = analogies(s.total)[variant];
+    const titles = [
+      "你的年度宇宙",
+      "你的主星",
+      "如果把 Token 换算成…",
+      "你的时间轨迹",
+      "年度成就卡包",
+      "你的年度成就",
+      "年度星图",
+    ];
+    const subs = [
+      s.year + " 年，你和 " + s.top.length + " 个模型一起航行",
+      s.top.length + " 个模型，按 Token 用量排列",
+      a[2],
+      "一天中，" + s.hour + " 点的用量记录最多",
+      "根据模型偏好、活跃时段和频率生成",
+      "点击卡片，揭晓你的航行记录",
+      "保存图片，分享这一年的旅程",
+    ];
+    page(titles[step], subs[step]);
+    const append = (tag, txt, cls = "") => {
+      const el = document.createElement(tag);
+      el.textContent = txt;
+      el.className = cls;
+      section.append(el);
+      return el;
+    };
+    const flip = () => {
+      let n = 0;
+      for (const [i, [name, detail]] of s.cards.entries()) {
+        const el = button(
+          "",
+          () => {
+            if (el.classList.contains("open")) return;
+            el.classList.add("open");
+            el.querySelector("strong").textContent = name;
+            el.querySelector("span").textContent = detail;
+            if (++n === 3) next.textContent = "查看年度星图  →";
+          },
+          $(".cards"),
+        );
+        el.innerHTML =
+          "<i>" +
+          ["✧", "☾", "✵"][i] +
+          "</i><div><strong>" +
+          ["模型偏好", "活跃时段", "航行足迹"][i] +
+          "</strong><span>点击翻开</span></div>";
+      }
+    };
+    if (step <= 3) {
+      append("canvas", "", "scene");
+      const [name, n] = s.top[step === 1 ? variant : 0];
+      const values = [
+        fmt(s.total) + " tokens",
+        name,
+        Number(a[0].toPrecision(3)) + " " + a[1],
+        s.days + " 个活跃日",
+      ];
+      append("strong", values[step], step === 1 ? "metric model" : "metric");
+      append(
+        "div",
+        [
+          s.total.toLocaleString() +
+            " Token  ·  " +
+            s.count.toLocaleString() +
+            " 条用量记录",
+          fmt(n) +
+            " tokens  ·  占全年 " +
+            Math.round((n / s.total) * 100) +
+            "%",
+          s.total.toLocaleString() + " tokens",
+          s.peak[0] + " 达到峰值  ·  " + fmt(s.peak[1]) + " tokens",
+        ][step],
+        "detail",
+      );
+      if (step === 2 || (step === 1 && s.top.length > 1)) {
+        const len = step === 1 ? s.top.length : 3;
+        button(
+          (step === 1 ? "切换模型" : "下一站") +
+            "　" +
+            (variant + 1) +
+            " / " +
+            len +
+            "　→",
+          () => {
+            variant++;
+            render();
+          },
+          section,
+        ).hidden = variant >= len - 1;
+      }
+    } else if (step === 4) {
+      const pack = button(
+        "",
+        () => {
+          if (motion.matches) return go(5);
+          pack.onanimationend = (e) => {
+            if (e.animationName === "unseal" && pack.isConnected) go(5);
+          };
+          pack.classList.add("unseal");
+        },
+        section,
+      );
+      pack.className = "pack";
+      pack.innerHTML =
+        "<b>U N I V E R S E</b><i>✧</i><strong>" +
+        s.year +
+        "</strong><span>✦　3 张限定卡　✦</span>";
+    } else if (step === 5) {
+      append("div", "", "cards");
+      flip();
+    } else {
+      const img = poster(s);
+      img.className = "poster";
+      section.append(img);
+      button("重新启程 ↻", () => go(0), section);
+    }
+    $("small").textContent = failed
+      ? "有 " + failed + " 个会话读取失败，统计不完整"
+      : "";
+    $("nav").replaceChildren();
+    titles.forEach((title, i) => {
+      const b = button("", () => go(i), $("nav"));
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.className = i === step ? "current" : "";
+    });
+    back.hidden = !step;
+    back.onclick = () => go(step - 1);
+    next.disabled = false;
+    next.textContent = [
+      "开始探索  →",
+      "看看用量  →",
+      "查看时间轨迹  →",
+      "领取年度卡包  →",
+      "拆开卡包  ✦",
+      "全部翻开",
+      "保存分享图  ↓",
+    ][step];
+    next.onclick = () => {
+      if (step === 5 && $(".cards button:not(.open)")) {
+        section.querySelectorAll(".cards button").forEach((b) => b.click());
+        return;
+      }
+      if (step === 4) return $(".pack").click();
+      if (step !== 6) return go(step + 1);
+      const link = document.createElement("a");
+      link.href = $(".poster").toDataURL();
+      link.download = "DSH-Universe-" + s.year + ".png";
+      link.click();
+    };
+    resize();
+  }
+  function select() {
+    s = report(all, +year.value);
+    if (s) return go(0);
+    cancelAnimationFrame(frame);
+    scene = null;
+    $("nav").replaceChildren();
+    back.hidden = true;
+    page(year.value + " 年暂无记录", "有模型用量后，再来探索你的宇宙。");
+    next.textContent = "重新读取";
+    next.onclick = start;
+  }
+  year.onchange = select;
+  async function start() {
+    controller?.abort();
+    controller = new AbortController();
+    const { signal } = controller;
+    next.disabled = true;
+    next.textContent = "正在读取…";
+    back.hidden = true;
+    page("正在绘制星图", "读取 DSH 可见会话的用量记录");
+    try {
+      const data = await fetchData(signal, (i, n) => {
+        $("p").textContent = "已读取 " + i + " / " + n + " 个会话";
+      });
+      if (signal.aborted) return;
+      all = data.all;
+      failed = data.failed;
+      if (failed && !all.length) throw Error();
+      const years = new Set(
+        Array.from(
+          { length: Math.max(1, new Date().getFullYear() - 2025) },
+          (_, i) => 2026 + i,
+        ),
+      );
+      year.replaceChildren(
+        ...[...years]
+          .filter((y) => y >= 2026)
+          .sort((a, b) => b - a)
+          .map((y) => new Option(y, y)),
+      );
+      if (all.length)
+        year.value =
+          [...year.options].find((o) => report(all, +o.value))?.value ||
+          year.value;
+      next.disabled = false;
+      select();
+    } catch {
+      if (signal.aborted) return;
+      page("暂时无法读取用量", "请检查 DSH 会话连接后重试。");
+      next.disabled = false;
+      next.textContent = "重试";
+      next.onclick = start;
+    }
+  }
+  start();
+  return () => {
+    controller.abort();
+    obs.disconnect();
+    io.disconnect();
+    motion.removeEventListener("change", resize);
+    cancelAnimationFrame(frame);
+    root.replaceChildren();
+  };
+}

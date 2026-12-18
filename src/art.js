@@ -208,7 +208,9 @@ export function poster(s) {
   ["#ffe1ff", "#c1eaff", "#e2ffe6", "#fff0c4", "#f7d9ff"].forEach((v, i) =>
     g.addColorStop(i / 4, v),
   );
-  label("✦   D S H    U N I V E R S E    " + s.year, 128, 150, 46);
+  c.font = "700 46px DshOrbitron, sans-serif";
+  c.fillStyle = "#fff";
+  c.fillText("✦   DSH UNIVERSE   " + s.year, 128, 150);
   label(fmt(s.total) + " tokens", 115, 390, 198, g, 800);
   label(
     s.top.length + " 个模型   ·   " + s.count.toLocaleString() + " 条用量记录",

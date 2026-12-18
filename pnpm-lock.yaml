@@ -11,6 +11,9 @@ importers:
       esbuild:
         specifier: 0.25.12
         version: 0.25.12
+      three:
+        specifier: 0.178.0
+        version: 0.178.0
 
 packages:
 
@@ -175,6 +178,9 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
+  three@0.178.0:
+    resolution: {integrity: sha512-ybFIB0+x8mz0wnZgSGy2MO/WCO6xZhQSZnmfytSPyNpM0sBafGRVhdaj+erYh5U+RhQOAg/eXqw5uVDiM2BjhQ==}
+
 snapshots:
 
   '@esbuild/aix-ppc64@0.25.12':
@@ -283,3 +289,5 @@ snapshots:
       '@esbuild/win32-arm64': 0.25.12
       '@esbuild/win32-ia32': 0.25.12
       '@esbuild/win32-x64': 0.25.12
+
+  three@0.178.0: {}

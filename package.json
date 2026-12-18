@@ -11,6 +11,9 @@
   "files": [
     "index.js",
     "client.js",
+    "THREE-LICENSE.txt",
+    "ORBITRON-LICENSE.txt",
+    "VT323-LICENSE.txt",
     "icon.svg",
     "cordis.patch.yml"
   ],
@@ -32,7 +35,8 @@
     "test": "node --test test.mjs"
   },
   "devDependencies": {
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "three": "0.178.0"
   },
   "repository": {
     "type": "git",
