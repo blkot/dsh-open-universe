@@ -1,6 +1,6 @@
 import { mount } from "./story.js";
 import { load } from "./data.js";
-const id = "@local/dsh-open-universe";
+const id = "dsh-open-universe";
 window.__ModuleLoader__.load({
   id,
   factory(require) {
@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
       );
     }
     return {
-      name: "open-universe",
+      name: id,
       inject: ["sidebarRightTabs", "slots", "remote", "remote.session"],
       apply(ctx) {
         function Body() {

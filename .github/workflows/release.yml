@@ -1,0 +1,33 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.0.8
+      - name: Validate version and bundled client
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+          git diff --exit-code -- client.js
+      - name: Publish pinned DSH install address
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm pack --ignore-scripts
+          sha256sum *.tgz > SHA256SUMS
+          printf '在 DSH 的「插件 → 添加插件」中粘贴以下整行。\n\n```text\ngithub:%s#%s\n```\n\n没有更新入口时，先卸载旧插件，再安装此版本。\n\n' "$GITHUB_REPOSITORY" "$(git rev-parse HEAD)" > notes.md
+          awk '/^## /{if(found)exit;found=($2==version)} found' version="$GITHUB_REF_NAME" CHANGELOG.md >> notes.md
+          args=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md "${args[@]}" *.tgz SHA256SUMS

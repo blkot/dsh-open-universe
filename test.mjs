@@ -71,3 +71,17 @@ test("跨页恢复上下文，分叉去重，报告失败的会话", async () =>
   assert.equal(all.length, 1);
   assert.equal(all[0].model, "A");
 });
+
+test("原生插件与预构建客户端使用同一包名", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { runInNewContext } = await import("node:vm");
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  assert.equal(pkg.name, "dsh-open-universe");
+  assert.ok(readFileSync(pkg.dsh.bundle.patch, "utf8").includes("name: '" + pkg.name + "'"));
+  let loaded;
+  runInNewContext(readFileSync(pkg.exports["./client"], "utf8"), {
+    window: { __ModuleLoader__: { load: (entry) => { loaded = entry; } } },
+  });
+  assert.equal(loaded.id, pkg.name);
+  assert.equal(loaded.factory(() => ({})).name, pkg.name);
+});

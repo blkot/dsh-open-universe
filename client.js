@@ -617,7 +617,7 @@
   }
 
   // src/plugin.js
-  var id = "@local/dsh-open-universe";
+  var id = "dsh-open-universe";
   window.__ModuleLoader__.load({
     id,
     factory(require2) {
@@ -645,7 +645,7 @@
         );
       }
       return {
-        name: "open-universe",
+        name: id,
         inject: ["sidebarRightTabs", "slots", "remote", "remote.session"],
         apply(ctx) {
           function Body() {
