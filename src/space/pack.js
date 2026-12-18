@@ -281,14 +281,14 @@ gl_FragColor=vec4(color,1.);
     cardMaps = [],
     daylight = report.hour >= 6 && report.hour < 18;
   const titles = [
-    report.share >= 75 ? "L I F T O F F" : "F O R M A T I O N",
+    report.share >= 75 ? "S T A R   W A T C H E R" : "S T A R   H O P P E R",
     [
-      "N I G H T   W A T C H",
-      "S U N R I S E",
-      "D A Y L I G H T",
-      "T W I L I G H T",
+      "N I G H T   O W L",
+      "S U N   C A T C H E R",
+      "D A Y   P I L O T",
+      "D U S K   C H A S E R",
     ][Math.floor(report.hour / 6)],
-    report.days >= 30 ? "V O Y A G E R" : "C A R T O G R A P H E R",
+    report.days >= 30 ? "L O N G   V O Y A G E R" : "S T A R   M A P P E R",
   ];
   function paintCard(i, c, w, h) {
         c.clearRect(0, 0, w, h);
@@ -618,7 +618,7 @@ gl_FragColor=vec4(col,1.);
     else if (state === "read") {
       if (selected >= 0 || current === 2) {
         selected = -1;
-        change("fan");
+        change("toCollection");
       } else {
         armed = current === 1;
         change("next");
@@ -701,15 +701,28 @@ gl_FragColor=vec4(col,1.);
       deck.rotation.copy(bag.rotation);
       deck.position.copy(bag.position);
     }
+    const toRead = state === "toRead",
+      toCollection = state === "toCollection";
     let spread =
-      state === "fan" ? smooth(k / 0.7) : state === "collection" ? 1 : 0;
+      state === "fan"
+        ? smooth(k / 0.7)
+        : state === "collection"
+          ? 1
+          : toCollection
+            ? smooth(k / 0.55)
+            : toRead
+              ? 1 - smooth(k / 0.5)
+              : 0;
     if (state === "fan" && k > 0.72) change("collection");
-    let span = Math.min(2.28, viewW * 0.285),
-      sc = Math.min(0.85, viewW / 7.25);
+    const span = Math.min(2.28, viewW * 0.285),
+      sc = Math.min(0.85, viewW / 7.25),
+      collectionZ = [-0.08, 0.05, 0.16];
     for (let i = 0; i < cards.length; i++) {
       const m = cards[i],
         j = i - current;
       m.visible =
+        toRead ||
+        toCollection ||
         spread > 0 ||
         state === "fan" ||
         (selected >= 0 ? i === selected : j >= 0);
@@ -720,41 +733,71 @@ gl_FragColor=vec4(col,1.);
       const stack = selected >= 0 ? 0 : Math.max(0, j - u);
       let fly = inside ? smooth((tear - 0.47) / 0.53) : 1,
         settle = inside ? ease((tear - 0.98) / 0.55) : 1;
-      let size = lerp(
-        inside ? 0.94 + 0.06 * smooth((tear - 0.55) * 2) : 1,
-        sc,
-        spread,
-      );
-      let focus = 1;
-      let x = lerp(
+      let size, x, y, z, rotZ;
+      if (toCollection) {
+        const p = smooth(k / 0.55),
+          rel = i - current,
+          sx = rel * 0.045,
+          sy = -rel * 0.035,
+          sz = 0.027 - Math.abs(rel) * 0.045,
+          srot = -rel * 0.028,
+          tx = (i - 1) * span,
+          ty = i === 1 ? 0.04 : -0.24,
+          tz = collectionZ[i],
+          trot = (1 - i) * 0.17;
+        x = lerp(sx, tx, p);
+        y = lerp(sy, ty, p);
+        z = lerp(sz, tz, p);
+        size = lerp(1, sc, p);
+        rotZ = lerp(srot, trot, p);
+      } else if (toRead) {
+        const p = smooth(k / 0.5),
+          keep = 1 - p;
+        x = lerp(0, (i - 1) * span, keep);
+        y = lerp(i === selected ? 0 : -0.06, i === 1 ? 0.04 : -0.24, keep);
+        z =
+          lerp(i === selected ? 0.027 : 0, collectionZ[i], keep) +
+          (i === selected ? 0.08 * Math.sin(Math.PI * p) : 0);
+        size =
+          lerp(1, sc, keep) * (i === selected ? 1 : Math.max(0, keep));
+        rotZ = lerp(0, (1 - i) * 0.17, keep);
+      } else {
+        size = lerp(
+          inside ? 0.94 + 0.06 * smooth((tear - 0.55) * 2) : 1,
+          sc,
+          spread,
+        );
+        x = lerp(
           stack * 0.042 - off * (viewW * 0.56 + 2.05),
           (i - 1) * span,
           spread,
-        ),
+        );
         y = lerp(
           -stack * 0.045 + off * 1.3 + 1.64 * (fly - settle),
           i === 1 ? 0.04 : -0.24,
           spread,
         );
-      let z = lerp(
-        0.027 - stack * 0.056 + off * 0.69,
-        i === 1 ? 0.1 : -0.11,
-        spread,
-      );
+        z = lerp(
+          0.027 - stack * 0.056 + off * 0.69,
+          collectionZ[i],
+          spread,
+        );
+        rotZ = lerp(
+          -0.028 * stack + off * 0.69,
+          (1 - i) * 0.17,
+          spread,
+        );
+      }
       m.position.set(x, y, z);
-      m.scale.setScalar(size);
-      const tilt = focus * (1 - spread) * settle;
+      m.scale.setScalar(Math.max(0.001, size));
+      const tilt = (1 - spread) * settle;
       deck.rotation.set(
         -mouse.y * 0.19 * tilt + bag.rotation.x * (1 - settle),
         (mouse.x * 0.26 + 0.075 * Math.sin(t * 1.25)) * tilt +
           bag.rotation.y * (1 - settle),
         bag.rotation.z * (1 - settle),
       );
-      m.rotation.set(
-        0,
-        0,
-        lerp(-0.028 * stack + off * 0.69, (1 - i) * 0.17, spread),
-      );
+      m.rotation.set(0, 0, rotZ);
       faces[i].material.uniforms.tilt.value =
         deck.rotation.y * 2 - deck.rotation.x;
       faces[i].material.uniforms.t.value = t;
@@ -762,6 +805,11 @@ gl_FragColor=vec4(col,1.);
     if (state === "next" && k >= (current === 1 ? 0.52 : 0.24)) {
       current++;
       change("read");
+    } else if (toRead && k >= 0.5) {
+      change("read");
+    } else if (toCollection && k >= 0.55) {
+      selected = -1;
+      change("collection");
     }
   }
   function frame(t, dt, cursor) {
@@ -787,7 +835,7 @@ gl_FragColor=vec4(col,1.);
       const hit = ray.intersectObjects(faces, false)[0];
       if (hit) {
         selected = current = faces.indexOf(hit.object);
-        change("read");
+        change("toRead");
       }
     }
   }

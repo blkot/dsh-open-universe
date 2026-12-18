@@ -618,9 +618,11 @@ export function makeYear({
   );
   const a = (d) => (d.index / report.calendar.length) * TAU;
   const dummy = new T.Object3D();
+  let peakHeight = 0;
   days.forEach((day, i) => {
     const h =
       0.12 + 1.47 * (Math.log1p(day.tokens) / Math.log1p(peak.tokens)) ** 4;
+    if (day === peak) peakHeight = h;
     dummy.position.set(4.1 * Math.sin(a(day)), h / 2, 4.1 * Math.cos(a(day)));
     dummy.scale.y = h;
     dummy.updateMatrix();
@@ -727,9 +729,34 @@ export function makeYear({
       viewport.clientWidth < 720 ? 0.09 : 0;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   }
+  const peakLabel = $("#peak-label"),
+    peakPoint = V();
+  function hideLabel() {
+    if (peakLabel) peakLabel.hidden = true;
+  }
+  function updateLabel(view, viewport) {
+    if (!peakLabel) return;
+    if (selected !== peak) return hideLabel();
+    root.updateMatrixWorld(true);
+    const phase = a(peak);
+    peakPoint.set(
+      4.1 * Math.sin(phase),
+      peakHeight + 0.34,
+      4.1 * Math.cos(phase),
+    );
+    ring.localToWorld(peakPoint);
+    peakPoint.project(view);
+    if (peakPoint.z < -1 || peakPoint.z > 1) return hideLabel();
+    peakLabel.textContent = fmt(peak.tokens);
+    peakLabel.style.left = (1 + peakPoint.x) * 50 + "%";
+    peakLabel.style.top = (1 - peakPoint.y) * 50 + "%";
+    peakLabel.hidden = false;
+  }
   return {
     root,
     satellites: [earth],
+    updateLabel,
+    hideLabel,
     tick(t) {
       sun.rotation.y = t * 0.24;
       sun.material.uniforms.t.value = t;

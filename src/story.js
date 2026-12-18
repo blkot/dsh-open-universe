@@ -141,7 +141,7 @@ export function mount(host, fetchData, fetchAccount) {
    <button id="enter" hidden aria-label="Enter your universe">ENTER YOUR UNIVERSE</button>
    <button id="edit-user" hidden aria-label="修改用户名">修改</button>
    <input id="login-input" hidden type="text" maxlength="20" aria-label="用户名" autocomplete="off" autocapitalize="off" spellcheck="false">
-   <small id="warning"></small><div id="tags"></div><div id="map"></div>
+   <small id="warning"></small><div id="tags"></div><div id="map"></div><div id="peak-label" hidden></div>
    <section id="caption"><b></b><h1></h1><p></p><select id="dates" aria-label="活跃日" hidden></select>
    <div><button id="go" class="primary"></button><button id="back" hidden>返回全景</button></div></section>
    <div id="collection" hidden>你的年度收藏</div><div id="hint"></div>
@@ -682,6 +682,7 @@ function createStage({
   }
   function go(name) {
     world?.leave?.();
+    year.hideLabel();
     const enter = $("#enter");
     enter.hidden = true;
     editButton.hidden = true;
@@ -799,6 +800,7 @@ function createStage({
     sky.rotation.y = clock * 0.005;
     const space = inSpace(mode),
       crossing = elapsed < portalTime;
+    if (mode !== "year" || crossing) year.hideLabel();
     const emerging = transition === "emerge" && elapsed < 1.46;
     viewport.toggleAttribute("data-travel", clock < travelUntil);
     sky.visible = space || world === pack || mode === "poster" || crossing;
@@ -871,6 +873,7 @@ function createStage({
     } else {
       portalAmount = portalTo;
       renderer.render(scene, view);
+      if (mode === "year") year.updateLabel(view, viewport);
       if (!boot.needName && (ready || mode === "terminal")) {
         const enter = $("#enter");
         terminal.align(enter, viewport);
