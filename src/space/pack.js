@@ -1,17 +1,6 @@
+import { drawPrint } from "../card-art.js";
 import * as T from "three";
 import { foilBurst } from "./burst.js";
-import primary from "./voyage.webp";
-import alternative from "./explorer.webp";
-export async function loadArt() {
-  return Promise.all(
-    [primary, alternative].map(async (src) => {
-      const img = new Image();
-      img.src = src;
-      await img.decode();
-      return img;
-    }),
-  );
-}
 export function makePack({
   scene,
   camera,
@@ -274,105 +263,11 @@ gl_FragColor=vec4(color,1.);
   fold(0);
 
   const cards = [],
-    faces = [],
-    names = report.cards.map((row) => row[0]),
-    stats = report.cards.map((row) => row[1]);
+    faces = [];
   const prints = [],
-    cardMaps = [],
-    daylight = report.hour >= 6 && report.hour < 18;
-  const titles = [
-    report.share >= 75 ? "S T A R   W A T C H E R" : "S T A R   H O P P E R",
-    [
-      "N I G H T   O W L",
-      "S U N   C A T C H E R",
-      "D A Y   P I L O T",
-      "D U S K   C H A S E R",
-    ][Math.floor(report.hour / 6)],
-    report.days >= 30 ? "L O N G   V O Y A G E R" : "S T A R   M A P P E R",
-  ];
+    cardMaps = [];
   function paintCard(i, c, w, h) {
-        c.clearRect(0, 0, w, h);
-        const art =
-          images[Number([report.share < 75, daylight, report.days < 30][i])];
-        c.save();
-        if (i === 1)
-          c.filter = [
-            "none",
-            "none",
-            "hue-rotate(17deg) brightness(1.12)",
-            "hue-rotate(115deg)",
-          ][Math.floor(report.hour / 6)];
-        c.drawImage(
-          art,
-          (i * art.width) / 3 + 3,
-          0,
-          art.width / 3 - 6,
-          art.height,
-          0,
-          0,
-          w,
-          h,
-        );
-        c.restore();
-        let g = c.createLinearGradient(0, 800, 0, 1440);
-        g.addColorStop(0, "#040a1800");
-        g.addColorStop(0.75, "#040819c9");
-        g.addColorStop(1, "#05091be8");
-        c.fillStyle = g;
-        c.fillRect(0, 0, w, h);
-        c.strokeStyle = "#fff9";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.roundRect(20, 20, 920, 1400, 36);
-        c.stroke();
-        c.font = "bold 31px Arial";
-        c.fillStyle = "white";
-        c.fillText("✦  DSH  /  " + report.year, 58, 89);
-        c.textAlign = "right";
-        c.fillText(i === 2 ? "✧  FOIL" : "0" + (i + 1) + "   /   03", 896, 89);
-        c.textAlign = "left";
-        if (user) {
-          c.save();
-          const owner = "Owner";
-          c.font = "700 20px DshOrbitron, system-ui, sans-serif";
-          const ownerW = c.measureText(owner).width;
-          c.font = "600 28px system-ui, sans-serif";
-          const nameW = Math.min(700, c.measureText(user).width);
-          const gap = 12;
-          const plateW = 24 + ownerW + gap + nameW + 22;
-          c.fillStyle = "rgba(4, 9, 21, .62)";
-          c.beginPath();
-          c.roundRect(56, 110, plateW, 50, 25);
-          c.fill();
-          c.strokeStyle = "rgba(255, 255, 255, .3)";
-          c.lineWidth = 1.5;
-          c.stroke();
-          c.fillStyle = "#a8d7e8";
-          c.font = "700 20px DshOrbitron, system-ui, sans-serif";
-          c.fillText(owner, 76, 142);
-          c.fillStyle = "rgba(255, 255, 255, .28)";
-          c.fillRect(76 + ownerW + 6, 124, 1.5, 22);
-          c.fillStyle = "#f4f8ff";
-          c.font = "600 28px system-ui, sans-serif";
-          c.fillText(user, 76 + ownerW + gap, 144, 700);
-          c.restore();
-        }
-        c.font = "bold 32px Arial";
-        c.fillStyle = "#e5eeff";
-        c.fillText(titles[i], 62, 1066);
-        c.font = "900 102px system-ui";
-        c.fillStyle = "white";
-        c.fillText(names[i], 55, 1197);
-        c.font = "500 40px system-ui";
-        c.fillText(stats[i], 62, 1276, 834);
-        c.fillStyle = "#ffffff99";
-        c.fillRect(62, 1322, 835, 2);
-        c.font = "600 25px Arial";
-        c.fillText(
-          "U N I V E R S E     •     A N N U A L   C O L L E C T I O N",
-          62,
-          1379,
-        );
+    drawPrint(report, user, images[i], i, c, w, h);
   }
   function createCards() {
     for (let i = 0; i < 3; i++) {
@@ -397,14 +292,16 @@ gl_FragColor=vec4(color,1.);
             bevelThickness: 0.005,
             bevelSegments: 2,
           }),
-          new T.MeshBasicMaterial({ color: i === 2 ? 0xffddb0 : 0x9fa8c6 }),
+          new T.MeshBasicMaterial({
+            color: report.cards[i].foil ? 0xffddb0 : 0x9fa8c6,
+          }),
         );
       mesh.add(body);
       const geo = new T.ShapeGeometry(shape),
         mat = new T.ShaderMaterial({
           uniforms: {
             map: { value: map },
-            foil: { value: i === 2 ? 1 : 0 },
+            foil: { value: report.cards[i].foil ? 1 : 0 },
             tilt: { value: 0 },
             t: { value: 0 },
           },
@@ -472,9 +369,7 @@ gl_FragColor=vec4(col,1.);
   createCards();
   function setUser(nextUser) {
     user = nextUser;
-    $("#collection").textContent = user
-      ? user + " 的年度收藏"
-      : "你的年度收藏";
+    $("#collection").textContent = user ? user + " 的年度收藏" : "你的年度收藏";
     for (let i = 0; i < cardMaps.length; i++) {
       paintCard(i, cardMaps[i].image.getContext("2d"), 960, 1440);
       cardMaps[i].needsUpdate = true;
@@ -540,13 +435,19 @@ gl_FragColor=vec4(col,1.);
     }
     if (to === "sealed") action("拖动撕开 · 或点击开包", next);
     if (to === "read") {
-      action("保存单卡", () => save(prints[current], names[current]));
+      action("保存单卡", () =>
+        save(prints[current], report.cards[current].name),
+      );
       action(
         selected >= 0 ? "返回收藏" : current === 2 ? "查看收藏 →" : "下一张 →",
         next,
         true,
       );
-      $("#announce").textContent = names[current] + " " + stats[current];
+      $("#announce").textContent =
+        (report.cards[current].foil ? "闪卡 " : "") +
+        report.cards[current].name +
+        " " +
+        report.cards[current].detail;
     }
     if (to === "collection") {
       action("保存合集", () => save(collectionImage(), "年度收藏"));
@@ -758,8 +659,7 @@ gl_FragColor=vec4(col,1.);
         z =
           lerp(i === selected ? 0.027 : 0, collectionZ[i], keep) +
           (i === selected ? 0.08 * Math.sin(Math.PI * p) : 0);
-        size =
-          lerp(1, sc, keep) * (i === selected ? 1 : Math.max(0, keep));
+        size = lerp(1, sc, keep) * (i === selected ? 1 : Math.max(0, keep));
         rotZ = lerp(0, (1 - i) * 0.17, keep);
       } else {
         size = lerp(
@@ -777,16 +677,8 @@ gl_FragColor=vec4(col,1.);
           i === 1 ? 0.04 : -0.24,
           spread,
         );
-        z = lerp(
-          0.027 - stack * 0.056 + off * 0.69,
-          collectionZ[i],
-          spread,
-        );
-        rotZ = lerp(
-          -0.028 * stack + off * 0.69,
-          (1 - i) * 0.17,
-          spread,
-        );
+        z = lerp(0.027 - stack * 0.056 + off * 0.69, collectionZ[i], spread);
+        rotZ = lerp(-0.028 * stack + off * 0.69, (1 - i) * 0.17, spread);
       }
       m.position.set(x, y, z);
       m.scale.setScalar(Math.max(0.001, size));
@@ -840,6 +732,7 @@ gl_FragColor=vec4(col,1.);
     }
   }
   return {
+    prints,
     root: pack,
     frame,
     enter,

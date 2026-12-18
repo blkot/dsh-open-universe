@@ -29,7 +29,7 @@ export function makeFlight(camera, systems) {
       root.position
         .set(...points[i])
         .applyAxisAngle(new T.Vector3(1, 0, 0), -0.47);
-      const scale = (narrow ? 7.2 : 11.6) / [8, 5, 4.6][i];
+      const scale = (narrow ? 7.2 : 11.6) / [8, 7.95, 4.6][i];
       root.scale.setScalar(scale);
       root.traverse((o) => {
         if (o.isPoints) {

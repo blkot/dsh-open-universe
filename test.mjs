@@ -212,7 +212,10 @@ test("用户名支持中英文，空白与 admin 回落为隐藏默认值", () =
   assert.equal(normalizeName("  ADMIN  "), "");
   assert.equal(normalizeName("小明"), "小明");
   assert.equal(normalizeName("  Alice   Wang "), "Alice Wang");
-  assert.equal(normalizeName("a".repeat(MAX_NAME_LENGTH + 8)).length, MAX_NAME_LENGTH);
+  assert.equal(
+    normalizeName("a".repeat(MAX_NAME_LENGTH + 8)).length,
+    MAX_NAME_LENGTH,
+  );
 });
 
 test("DSH 账号信息只提取显示名与 ID", () => {
@@ -316,13 +319,12 @@ test("年度成就根据模型偏好、时段和活跃日变化", () => {
   }));
   const r = report(rows, 2026);
   assert.equal(r.calendar.length, 365);
+  assert.deepEqual(r.cards.map((c) => c.id).sort(), ["D03", "M03", "T03"]);
   assert.deepEqual(
-    r.cards.map((c) => c[0]),
-    ["星际旅行家", "晨光捕手", "长航探索家"],
-  );
-  assert.deepEqual(
-    report(rows.slice(0, 1), 2026).cards.map((c) => c[0]),
-    ["恒星守望者", "晨光捕手", "星图绘制者"],
+    report(rows.slice(0, 1), 2026)
+      .cards.map((c) => c.id)
+      .sort(),
+    ["D01", "M01", "T03"],
   );
 });
 
@@ -366,4 +368,192 @@ test("用量星图按所选年份的 Token 数换算四个尺度", () => {
     ["6.3", "5,775", "2", "371"],
   );
   assert.notEqual(measures(1)[0].title, measures(0)[0].title);
+});
+
+import { catalog } from "./src/achievements.js";
+
+const sample = (day, hour = 8, tokens = 1, model = "A") => ({
+  time: new Date(2026, 0, day + 1, hour).getTime(),
+  tokens,
+  model,
+});
+const seriesCard = (rows, s) =>
+  report(rows, 2026).cards.find((c) => c.id.startsWith(s));
+
+test("24 张卡逐一命中，含未舍入的临界值、按日去重、季度和空档", () => {
+  const hit = new Set();
+  const check = (rows, id) => {
+    const c = seriesCard(rows, id[0]);
+    assert.equal(c.id, id);
+    assert.doesNotMatch(c.detail, /undefined|NaN|[{}]/);
+    hit.add(id);
+  };
+  [
+    [100],
+    [80, 20],
+    [799, 201],
+    [80, 10, 10],
+    [60, 20, 20],
+    [40, 30, 30],
+    [34, 33, 33],
+    [20, 20, 20, 20, 10, 10],
+  ].forEach((weights, i) =>
+    check(
+      weights.map((w, j) => sample(0, 8, w, String(j))),
+      "M0" + (i + 1),
+    ),
+  );
+  for (let i = 0; i < 8; i++) check([sample(0, i * 3 + 2)], "T0" + (i + 1));
+  const seq = (n, step = 1, base = 0) =>
+    Array.from({ length: n }, (_, i) => base + i * step);
+  const sets = [
+    seq(29),
+    seq(150),
+    seq(30),
+    seq(35, 7, 2),
+    [...seq(15), ...seq(15, 1, 100)],
+    seq(40, 1, 70),
+    seq(48, 7, 4),
+    seq(35, 7, 4),
+  ];
+  sets.forEach((days, i) =>
+    check(
+      days.flatMap((d) => [sample(d), sample(d)]),
+      "D0" + (i + 1),
+    ),
+  );
+  assert.equal(hit.size, 24);
+  assert.equal(Object.keys(catalog).length, 24);
+  assert.match(
+    seriesCard(
+      sets[4].map((d) => sample(d)),
+      "D",
+    ).detail,
+    /85 天/,
+  );
+  const tied = [sample(1, 11), sample(2, 2), sample(3, 1)];
+  assert.match(seriesCard(tied, "T").detail, /1 点.*67%/);
+});
+
+test("相同数据重排后完全复现，六种顺序均可出现且只给末张闪卡", () => {
+  const orders = new Set();
+  for (let n = 1; n <= 120; n++) {
+    const rows = [
+      sample(3, 10, n, "A"),
+      sample(2, 2, n, "B"),
+      sample(1, 2, n, "A"),
+    ];
+    const { cards } = report(rows, 2026, time + n);
+    assert.deepEqual(report(rows.reverse(), 2026, time + n).cards, cards);
+    assert.deepEqual(
+      cards.map((c) => c.foil),
+      [false, false, true],
+    );
+    orders.add(cards.map((c) => c.id[0]).join(""));
+  }
+  assert.deepEqual([...orders].sort(), [
+    "DMT",
+    "DTM",
+    "MDT",
+    "MTD",
+    "TDM",
+    "TMD",
+  ]);
+});
+
+test("追加用量可改变卡名，不能重抽年度闪卡系列", () => {
+  const order = (s) => s.cards.map((c) => c.id[0]).join("");
+  const initial = [sample(1, 8)];
+  const updated = [
+    ...initial,
+    ...Array.from({ length: 160 }, (_, i) =>
+      sample(i + 2, 19, 2, i % 2 ? "A" : "B"),
+    ),
+  ];
+  const genesis = Date.UTC(2025, 2, 1);
+  const before = report(initial, 2026, genesis),
+    after = report(updated, 2026, genesis);
+  assert.equal(order(before), order(after));
+  assert.equal(
+    order(before),
+    order(report([...updated].reverse(), 2026, genesis)),
+  );
+  assert.notEqual(before.cards[2].id, after.cards[2].id);
+  assert.deepEqual(
+    report(initial, 2026).cards,
+    report(initial, 2026, initial[0].time).cards,
+  );
+});
+
+import { packOrder } from "./src/achievements.js";
+import { createHash } from "node:crypto";
+test("Genesis 跨年跨页，忽略系统事件、无效时间及隐藏会话，允许无用量消息", async () => {
+  const genesis = Date.UTC(2025, 9, 1);
+  const api = {
+    list: () => ({
+      ok: true,
+      value: {
+        items: [
+          { sessionId: 1 },
+          { sessionId: 2 },
+          { sessionId: 3, origin: "side" },
+        ],
+      },
+    }),
+    async *follow({ address }) {
+      yield {
+        type: "snapshot",
+        cursor: 4,
+        hasMore: address.sessionId === 2,
+        records: [
+          {
+            event:
+              address.sessionId === 1
+                ? msg
+                : {
+                    seq: 4,
+                    type: "assistant/message",
+                    time: address.sessionId === 3 ? 1 : genesis + 1,
+                    data: {},
+                  },
+          },
+        ],
+      };
+    },
+    page: () => ({
+      ok: true,
+      value: {
+        hasMore: false,
+        records: [
+          { type: "system/message", time: 1 },
+          { type: "user/message", time: 0 },
+          { type: "user/message", time: genesis },
+        ].map((event) => ({ event })),
+      },
+    }),
+  };
+  const data = await load(api, new AbortController().signal, () => {});
+  assert.equal(data.genesis, genesis);
+  assert.equal(data.all.length, 1);
+  assert.equal(
+    report(data.all, 2026, data.genesis)
+      .cards.map((c) => c.id[0])
+      .join(""),
+    packOrder(2026, genesis),
+  );
+});
+test("年度排列符合固定盐 SHA-256 规则，包括跳过有偏字节", () => {
+  for (const year of [2026, 2027]) {
+    for (let t = 1700000000000; t < 1700000001000; t++) {
+      const digest = createHash("sha256")
+        .update("dsh-universe-foil-v1:" + year + ":" + t)
+        .digest();
+      assert.equal(
+        packOrder(year, t),
+        ["MTD", "MDT", "TMD", "TDM", "DMT", "DTM"][
+          digest.find((b) => b < 252) % 6
+        ],
+      );
+    }
+  }
 });

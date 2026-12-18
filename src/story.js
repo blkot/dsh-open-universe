@@ -19,7 +19,8 @@ import {
   makeTokens,
   makeYear,
 } from "./space/worlds.js";
-import { makePack, loadArt } from "./space/pack.js";
+import { loadArt } from "./card-art.js";
+import { makePack } from "./space/pack.js";
 import { tools } from "./space/shared.js";
 import scanlines from "./space/scanlines.css";
 import css from "./space/stage.css";
@@ -137,7 +138,7 @@ export function mount(host, fetchData, fetchAccount) {
       return;
     }
     shadow.innerHTML = `<style>${css}${scanlines}</style><main tabindex="0">
-   <header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header>
+   <header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header><div id="hops" role="group" aria-label="切换星系" hidden></div>
    <button id="enter" hidden aria-label="Enter your universe">ENTER YOUR UNIVERSE</button>
    <button id="edit-user" hidden aria-label="修改用户名">修改</button>
    <input id="login-input" hidden type="text" maxlength="20" aria-label="用户名" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -175,7 +176,7 @@ export function mount(host, fetchData, fetchAccount) {
     let rig;
     let stage,
       rows,
-      images,
+      genesis,
       visible = true,
       raf = 0,
       last = 0;
@@ -270,8 +271,7 @@ export function mount(host, fetchData, fetchAccount) {
     function placeLogin() {
       if (!status.needName || login.hidden || !rig) return;
       const box = rig.terminal.placeRect(login, viewport, 236, 258, 660, 72);
-      login.style.fontSize =
-        Math.max(12, Math.min(26, box.h * 0.42)) + "px";
+      login.style.fontSize = Math.max(12, Math.min(26, box.h * 0.42)) + "px";
     }
     const fallback = () => {
       if (disposed || signal.aborted) return;
@@ -324,7 +324,22 @@ export function mount(host, fetchData, fetchAccount) {
       $("#go").onclick = action || null;
       $("#back").hidden = $("#dates").hidden = true;
     }
-    function changeYear() {
+    let request = 0;
+    async function changeYear() {
+      const generation = ++request;
+
+      try {
+        const stats = report(rows, +year.value, genesis);
+        const images = stats ? await loadArt(stats.cards) : [];
+        if (signal.aborted || generation !== request) return;
+        startYear(stats, images);
+      } catch (e) {
+        if (signal.aborted || generation !== request) return;
+        console.error("Universe initialization failed", e);
+        fallback();
+      }
+    }
+    function startYear(stats, images) {
       login.hidden = true;
       if (stage !== loading) {
         stage?.dispose();
@@ -338,7 +353,7 @@ export function mount(host, fetchData, fetchAccount) {
       $("#overlay").hidden = $("#collection").hidden = true;
       $("#reset").hidden = true;
       viewport.dataset.scene = "intro";
-      const stats = report(rows, +year.value);
+
       status.error = null;
       status.report = stats;
       if (!stats) {
@@ -403,9 +418,9 @@ export function mount(host, fetchData, fetchAccount) {
       },
     };
     async function init() {
-      let data, art;
+      let data;
       try {
-        [data, art] = await Promise.all([
+        [data] = await Promise.all([
           load(signal, (i, n) => {
             if (!signal.aborted) {
               status.seen = i;
@@ -415,7 +430,6 @@ export function mount(host, fetchData, fetchAccount) {
                   "已读取 " + i + " / " + n + " 个会话";
             }
           }),
-          loadArt(),
           typeReady,
         ]);
       } catch (e) {
@@ -431,8 +445,8 @@ export function mount(host, fetchData, fetchAccount) {
         if (data.failed && !data.all.length) throw Error("No readable history");
         status.failed = data.failed;
         status.count ??= status.seen;
-        images = art;
         rows = data.all;
+        genesis = data.genesis;
         $("#warning").textContent = data.failed
           ? data.failed + " 个会话读取失败，统计不完整"
           : "";
@@ -447,20 +461,11 @@ export function mount(host, fetchData, fetchAccount) {
       } catch (e) {
         if (!signal.aborted) {
           console.error("Universe history preparation failed", e);
-          showMessage(
-            "未能载入年度宇宙",
-            "请检查会话连接后重试。",
-            boot,
-          );
+          showMessage("未能载入年度宇宙", "请检查会话连接后重试。", boot);
         }
         return;
       }
-      try {
-        changeYear();
-      } catch (e) {
-        console.error("Universe initialization failed", e);
-        fallback();
-      }
+      await changeYear();
     }
     teardown = () => {
       controller.abort();
@@ -576,6 +581,7 @@ function createStage({
   }
   const ctx = {
     ...common,
+    finishSystem,
     scene,
     camera,
     canvas,
@@ -667,7 +673,38 @@ function createStage({
     ranking: models,
     measure: tokens,
   };
-  const labels = ["模型星系", "Token 星系", "年度轨道"].map((name) => {
+  const names = ["模型星系", "用量星系", "年度轨道"];
+  const destinations = ["models", "tokens", "year"];
+  const completed = new Set();
+  const hops = $("#hops");
+  hops.replaceChildren(
+    ...destinations.map((dest, i) => {
+      const dot = document.createElement("button");
+      dot.dataset.scene = dest;
+      dot.onclick = () => {
+        if (world !== systems[i]) {
+          go(dest);
+          viewport.focus({ preventScroll: true });
+        }
+      };
+      return dot;
+    }),
+  );
+  function finishSystem(current) {
+    completed.add(current);
+    syncHops(current);
+    const i = destinations.indexOf(current);
+    const next = [(i + 1) % 3, (i + 2) % 3].find(
+      (j) => !completed.has(destinations[j]),
+    );
+    return {
+      label: next === undefined ? "返回星图 →" : names[next] + " →",
+      run: () => {
+        go(next === undefined ? "return" : destinations[next]);
+      },
+    };
+  }
+  const labels = names.map((name) => {
     const b = document.createElement("span");
     b.textContent = name;
     map.append(b);
@@ -680,7 +717,17 @@ function createStage({
     b.dataset.scene = name;
     $("nav").append(b);
   }
+  function syncHops(navName) {
+    Array.from(hops.children).forEach((dot, i) => {
+      const done = completed.has(dot.dataset.scene);
+      dot.toggleAttribute("data-done", done);
+      dot.setAttribute("aria-current", String(dot.dataset.scene === navName));
+      dot.title = names[i] + (done ? " · 已完成" : "");
+      dot.setAttribute("aria-label", dot.title);
+    });
+  }
   function go(name) {
+    if (name === "intro") completed.clear();
     world?.leave?.();
     year.hideLabel();
     const enter = $("#enter");
@@ -709,6 +756,8 @@ function createStage({
       ] || mode;
     for (const el of $("nav").children)
       el.setAttribute("aria-current", String(el.dataset.scene === navName));
+    hops.hidden = !inSpace(name);
+    syncHops(navName);
     const atlas = mode === "map" || mode === "return";
     terminal.root.position.setScalar(0);
     terminal.root.scale.setScalar(1);
@@ -748,6 +797,7 @@ function createStage({
         () => go(end ? "terminal" : "models"),
       );
     } else if (mode === "ranking") {
+      const next = finishSystem("models");
       models.reset(clock);
       overlay.hidden = false;
       ranking ??= makeRanking(s, models.champion, renderer);
@@ -757,26 +807,31 @@ function createStage({
         "MODEL SYSTEM",
         "共 " + s.top.length + " 个模型",
         "按全年 Token 用量排序",
-        "探索用量 →",
-        () => go("tokens"),
+        next.label,
+        next.run,
       );
     } else if (mode === "measure") {
+      const next = finishSystem("tokens");
       tokens.enter(clock);
       overlay.hidden = false;
       measure ??= makeRanking(s, tokens.crowd, renderer, true);
       overlay.append(measure.board);
       measure.board.querySelector("ol").scrollTop = 0;
-      describe("MEASURE", "用量星图", "", "年度轨道 →", () => go("year"));
+      describe("MEASURE", "用量星图", "", next.label, next.run);
     } else if (mode === "poster") {
       overlay.hidden = false;
-      cardImage ??= poster(s, user);
-      overlay.append(cardImage);
+      cardImage = poster(s, user, pack.prints, overlay);
       describe(
         "DSH  /  " + s.year,
         "年度星图",
-        "图片仅保存到本机，包含首位模型名和峰值日。",
+        "包含三张年度卡、昵称和用量统计，仅保存到本机。",
         "保存分享图 ↓",
-        () => save(cardImage, s.year),
+        () =>
+          save(
+            cardImage,
+            s.year +
+              (cardImage.width > cardImage.height ? "-landscape" : "-portrait"),
+          ),
         () => go("intro"),
       );
     } else world.enter(clock);
@@ -849,7 +904,12 @@ function createStage({
         w === world &&
         (flight.progress > 0.38 ||
           view.position.distanceTo(w.root.position) < 50);
-      atlasViews[i](space || crossing, near, overview, clock);
+      // Neighbouring systems can cross the orbit plane when the camera turns.
+      const opacity =
+        world === tokens && w !== tokens
+          ? 1 - smooth(flight.progress / 0.65)
+          : 1;
+      atlasViews[i](space || crossing, near, overview, clock, opacity);
     });
     sky.position.copy(view.position);
     deepSky(view, canvas.height, space || crossing);
@@ -858,8 +918,8 @@ function createStage({
       "data-crt",
       crossing ? portalAmount > 0.78 : space,
     );
-    if (mode === "ranking" && !crossing) ranking.paint(clock);
-    if (mode === "measure" && !crossing) measure.paint(clock);
+    if (mode === "ranking" && !crossing) ranking.paint(clock, follow);
+    if (mode === "measure" && !crossing) measure.paint(clock, follow);
     if (emerging) {
       portal.emerge(camera, desk, pack.root, sky, elapsed / 1.46);
       return;
@@ -945,7 +1005,24 @@ function createStage({
     pack.cancel();
     down = null;
   };
-  canvas.onpointerleave = () => {
+  const onBoard = () => mode === "ranking" || mode === "measure";
+  viewport.addEventListener(
+    "pointermove",
+    (e) => {
+      if (onBoard() && e.target !== canvas && e.pointerType !== "touch")
+        coords(e);
+    },
+    { signal: active.signal },
+  );
+  viewport.addEventListener(
+    "pointerleave",
+    () => {
+      if (onBoard() && !down) pointer.set(0, 0);
+    },
+    { signal: active.signal },
+  );
+  canvas.onpointerleave = (e) => {
+    if (onBoard() && e.pointerType !== "touch") return;
     if (!down) pointer.set(0, 0);
   };
   viewport.addEventListener(

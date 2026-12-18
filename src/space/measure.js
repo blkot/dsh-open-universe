@@ -9,18 +9,13 @@ export function measures(total) {
     [140000, "只果蝇的脑神经元", "每只按约 14 万个神经元估算"],
   ].map(([unit, label, detail], i) => {
     const n = total / unit;
-    return {
-      title:
-        n.toLocaleString(
-          "zh-CN",
-          n < 1
-            ? { maximumSignificantDigits: 2 }
-            : { maximumFractionDigits: i === 0 || n < 10 ? 1 : 0 },
-        ) +
-        " " +
-        label,
-      detail,
-    };
+    const value = n.toLocaleString(
+      "zh-CN",
+      n < 1
+        ? { maximumSignificantDigits: 2 }
+        : { maximumFractionDigits: i === 0 || n < 10 ? 1 : 0 },
+    );
+    return { value, label, title: value + " " + label, detail };
   });
 }
 const V = (...a) => new T.Vector3(...a);

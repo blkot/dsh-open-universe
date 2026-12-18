@@ -1,3 +1,4 @@
+import { images, loadArt, drawPrint } from "./card-art.js";
 import { sky, art, fmt, analogies, poster } from "./art.js";
 import { report } from "./data.js";
 import scanlines from "./space/scanlines.css";
@@ -41,6 +42,7 @@ export function mount(host, fetchData, user = "", options = {}) {
     variant = 0,
     s,
     all,
+    genesis,
     frame,
     failed,
     visible = true;
@@ -141,24 +143,34 @@ export function mount(host, fetchData, user = "", options = {}) {
     };
     const flip = () => {
       let n = 0;
-      for (const [i, [name, detail]] of s.cards.entries()) {
+      for (const [i, { id, name, title, detail, foil }] of s.cards.entries()) {
         const el = button(
           "",
           () => {
-            if (el.classList.contains("open")) return;
+            if (i !== n) return;
+            const img = document.createElement("img");
+            img.src = images[id];
+            img.alt = title;
+            el.querySelector("i").replaceWith(img);
+            if (foil) el.classList.add("foil");
+            if (el.nextElementSibling) el.nextElementSibling.disabled = false;
             el.classList.add("open");
-            el.querySelector("strong").textContent = name;
+            el.querySelector("strong").textContent =
+              (foil ? "✦ 闪卡 · " : "") + name;
             el.querySelector("span").textContent = detail;
             if (++n === 3) next.textContent = "查看年度星图  →";
           },
           $(".cards"),
         );
+        el.disabled = i !== 0;
         el.innerHTML =
           "<i>" +
-          ["✧", "☾", "✵"][i] +
+          "✧" +
           "</i><div><strong>" +
-          ["模型偏好", "活跃时段", "航行足迹"][i] +
-          "</strong><span>点击翻开</span></div>";
+          "0" +
+          (i + 1) +
+          " / 03" +
+          "</strong><span>依次翻开</span></div>";
         if (currentUser) {
           const mark = document.createElement("em");
           mark.className = "owner";
@@ -232,9 +244,33 @@ export function mount(host, fetchData, user = "", options = {}) {
       append("div", "", "cards");
       flip();
     } else {
-      const img = poster(s, currentUser);
-      img.className = "poster";
-      section.append(img);
+      const mount = document.createElement("div");
+      section.append(mount);
+      loadArt(s.cards)
+        .then((art) => {
+          if (!section.contains(mount)) return;
+          const prints = art.map((img, i) => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 960;
+            canvas.height = 1440;
+            drawPrint(
+              s,
+              currentUser,
+              img,
+              i,
+              canvas.getContext("2d"),
+              960,
+              1440,
+            );
+            return canvas;
+          });
+          poster(s, currentUser, prints, mount);
+          next.disabled = false;
+        })
+        .catch(() => {
+          mount.textContent = "卡面加载失败，请返回重试。";
+        });
+
       button("重新启程 ↻", () => go(0), section);
     }
     $("small").textContent = failed
@@ -250,19 +286,19 @@ export function mount(host, fetchData, user = "", options = {}) {
     back.hidden = !step;
     back.onclick = () => go(step - 1);
     editButton.hidden = step !== 0;
-    next.disabled = false;
+    next.disabled = step === 6;
     next.textContent = [
       "开始探索  →",
       "看看用量  →",
       "查看时间轨迹  →",
       "领取年度卡包  →",
       "拆开卡包  ✦",
-      "全部翻开",
+      "翻开下一张",
       "保存分享图  ↓",
     ][step];
     next.onclick = () => {
       if (step === 5 && $(".cards button:not(.open)")) {
-        section.querySelectorAll(".cards button").forEach((b) => b.click());
+        $(".cards button:not(.open)").click();
         return;
       }
       if (step === 4) return $(".pack").click();
@@ -275,7 +311,7 @@ export function mount(host, fetchData, user = "", options = {}) {
     resize();
   }
   function select() {
-    s = report(all, +year.value);
+    s = report(all, +year.value, genesis);
     if (s) return go(0);
     cancelAnimationFrame(frame);
     scene = null;
@@ -300,6 +336,7 @@ export function mount(host, fetchData, user = "", options = {}) {
       });
       if (signal.aborted) return;
       all = data.all;
+      genesis = data.genesis;
       failed = data.failed;
       if (failed && !all.length) throw Error();
       const years = new Set(
@@ -316,8 +353,8 @@ export function mount(host, fetchData, user = "", options = {}) {
       );
       if (all.length)
         year.value =
-          [...year.options].find((o) => report(all, +o.value))?.value ||
-          year.value;
+          [...year.options].find((o) => report(all, +o.value, genesis))
+            ?.value || year.value;
       next.disabled = false;
       select();
     } catch {

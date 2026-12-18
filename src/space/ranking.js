@@ -41,6 +41,16 @@ export function makeRanking(report, planet, renderer, measure = false) {
     ? "MY YEAR IN HUMAN TERMS"
     : "MY #1 MODEL OF " + report.year;
   $("h2").textContent = measure ? items[0].title : name;
+  function scaleRow(row, item) {
+    row.classList.add("scale-row");
+    const number = document.createElement("strong"),
+      caption = document.createElement("span");
+    number.className = "scale-value";
+    number.textContent = item.value + " " + item.label[0];
+    caption.textContent = item.label.slice(1).trim();
+    row.replaceChildren(number, caption);
+  }
+  if (measure) scaleRow($("h2"), items[0]);
   $("h2").title = $("h2").textContent;
   $("p").textContent = measure
     ? "如果每个 Token 代表一个人"
@@ -57,9 +67,8 @@ export function makeRanking(report, planet, renderer, measure = false) {
     const row = document.createElement("li");
     const label = document.createElement("span");
     if (measure) {
-      label.textContent = entry.title;
+      scaleRow(row, entry);
       row.title = entry.detail;
-      row.append(label);
     } else {
       const [model, n] = entry;
       const medal = document.createElement("i"),
@@ -74,24 +83,13 @@ export function makeRanking(report, planet, renderer, measure = false) {
     }
     list.append(row);
   });
-  const card = board;
-  card.onpointermove = (e) => {
-    const r = card.getBoundingClientRect();
-    card.style.setProperty(
-      "--rx",
-      (0.5 - (e.clientY - r.top) / r.height) * 11 + "deg",
-    );
-    card.style.setProperty(
-      "--ry",
-      ((e.clientX - r.left) / r.width - 0.5) * 15 + "deg",
-    );
-  };
-  card.onpointerleave = () => {
-    card.style.removeProperty("--rx");
-    card.style.removeProperty("--ry");
-  };
   let last = -1;
-  function paint(t) {
+  function paint(t, follow) {
+    // Use the same damped viewport coordinates as the travelling camera.
+    const x = T.MathUtils.clamp(follow.x, -1, 1);
+    const y = T.MathUtils.clamp(follow.y, -1, 1);
+    board.style.setProperty("--rx", (y * 2).toFixed(2) + "deg");
+    board.style.setProperty("--ry", (x * 3).toFixed(2) + "deg");
     if (t - last < 1 / 30) return;
     last = t;
     globe.rotation.y = t * 0.32;

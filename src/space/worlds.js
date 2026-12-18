@@ -175,12 +175,7 @@ export function makeTerminal({
         880,
       );
       c.fillStyle = "#8a95a4";
-      c.fillText(
-        "Enter 确认 · 留空或输入 admin 使用默认用户",
-        72,
-        546,
-        880,
-      );
+      c.fillText("Enter 确认 · 留空或输入 admin 使用默认用户", 72, 546, 880);
       screen.needsUpdate = true;
       return;
     }
@@ -380,11 +375,11 @@ export function makeTerminal({
       py = (0.5 - (y + height / 2) / 700) * wh;
     center.set(px, py, 0).applyMatrix4(panel.matrixWorld).project(camera);
     edge
-      .set(px + ((width / 2) / 1024) * ww, py, 0)
+      .set(px + (width / 2 / 1024) * ww, py, 0)
       .applyMatrix4(panel.matrixWorld)
       .project(camera);
     edgeY
-      .set(px, py - ((height / 2) / 700) * wh, 0)
+      .set(px, py - (height / 2 / 700) * wh, 0)
       .applyMatrix4(panel.matrixWorld)
       .project(camera);
     const w = viewport.clientWidth * (edge.x - center.x);
@@ -427,6 +422,7 @@ export function makeTerminal({
 }
 
 export function makeTokens({
+  $,
   texture,
   group,
   scene,
@@ -447,18 +443,41 @@ export function makeTokens({
     items = measures(report.total);
   const core = makeSun(root, 1.06, mesh, true);
   glow(root, 0x3160ff, 7, 0.87);
-  const coords = [
-    [-2.61, 0.3, 1.58],
-    [3.45, 0.15, 1.72],
-    [-2.35, 0.36, -4.01],
-    [3.1, 0.66, -4.48],
+  // A single orbital plane keeps the projected rings nested at any azimuth.
+  // Each transparent particle body needs a gap in its own path.
+  const tracks = [
+    [3.45, 2.56, 1.2],
+    [5.2, 0.52, 1.35],
+    [6.95, -2.15, 1.48],
+    [8.7, -0.98, 1.4],
   ];
-  for (const [x, y, z] of coords) {
+  for (const [radius, phase, clearance] of tracks) {
     const node = group(root);
-    node.position.set(x, y, z);
+    node.position.set(radius * Math.cos(phase), 0, radius * Math.sin(phase));
     node.scale.setScalar(0.82);
     bodies.push(node);
-    orbit(root, Math.hypot(x, z), 0x99bcff, 0.26).position.y = y;
+    const gap = 2 * Math.asin(clearance / (2 * radius));
+    const points = [],
+      colors = [];
+    for (let j = 0; j <= 240; j++) {
+      const a = phase + gap + ((TAU - 2 * gap) * j) / 240;
+      points.push(V(radius * Math.cos(a), 0, radius * Math.sin(a)));
+      const fade = smooth(Math.min(j, 240 - j) / 6);
+      colors.push(0.32 * fade, 0.5 * fade, fade, fade);
+    }
+    const path = new T.BufferGeometry().setFromPoints(points);
+    path.setAttribute("color", new T.Float32BufferAttribute(colors, 4));
+    root.add(
+      new T.Line(
+        path,
+        new T.LineBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.21,
+          depthWrite: false,
+        }),
+      ),
+    );
     const hit = sphere(node, 1.2, 0xffffff);
     hit.visible = false;
     targets.push(hit);
@@ -483,7 +502,7 @@ export function makeTokens({
     angle = 0;
     const item = items[i];
     describe(
-      i < 0 ? "TOKEN SYSTEM" : "SCALE   /   0" + (i + 1),
+      i < 0 ? "用量星系  /  USAGE" : "SCALE   /   0" + (i + 1),
       i < 0 ? fmt(report.total) + " tokens" : item.title,
       i < 0
         ? report.total.toLocaleString() + " tokens · 四种尺度"
@@ -496,6 +515,12 @@ export function makeTokens({
       next,
       i >= 0 ? () => focus(-1) : null,
     );
+    if (item) {
+      const number = document.createElement("strong");
+      number.className = "scale-value";
+      number.textContent = item.value;
+      $("h1").replaceChildren(number, " " + item.label);
+    }
   }
   function next() {
     const i = items.findIndex((_, i) => !visited.has(i));
@@ -508,8 +533,8 @@ export function makeTokens({
     const far = target < 0,
       dist = far
         ? viewport.clientWidth < 720
-          ? Math.max(11, 20.4 / camera.aspect)
-          : Math.max(14.6, 22 / camera.aspect)
+          ? Math.max(24, 30.5 / camera.aspect)
+          : Math.max(24, 38 / camera.aspect)
         : Math.max(target === 0 ? 5.7 : 6.7, 4.45 / camera.aspect);
     const center = far ? V() : bodies[target].position;
     const a =
@@ -517,7 +542,7 @@ export function makeTokens({
         angle +
         mouse.x * 0.16 +
         0.043 * Math.sin(t * 0.42),
-      b = far ? 0.62 : (target === 1 ? 0.83 : 0.36) + mouse.y * 0.14;
+      b = far ? 0.81 : (target === 1 ? 0.83 : 0.36) + mouse.y * 0.14;
     const dest = center
       .clone()
       .add(
@@ -570,6 +595,7 @@ export function makeTokens({
 }
 
 export function makeYear({
+  finishSystem,
   group,
   scene,
   glow,
@@ -579,7 +605,6 @@ export function makeYear({
   report,
   smooth,
   describe,
-  go,
   $,
 }) {
   const root = group(scene),
@@ -655,6 +680,7 @@ export function makeYear({
   const picker = $("#dates");
   function choose(d) {
     selected = d;
+    const destination = d ? finishSystem("year") : null;
     days.forEach((day, i) =>
       bars.setColorAt(
         i,
@@ -677,13 +703,13 @@ export function makeYear({
             ((100 * d.tokens) / report.total).toFixed(2) +
             "%"
         : report.hour + " 点的用量记录最多 · 每根光柱代表一天",
-      d ? "返回星图 →" : "查看峰值日 →",
-      next,
+      d ? destination.label : "查看峰值日 →",
+      d ? destination.run : next,
       d ? () => choose(null) : null,
     );
   }
   function next() {
-    if (selected) go("return");
+    if (selected) finishSystem("year").run();
     else choose(peak);
   }
   function enter() {
@@ -820,11 +846,15 @@ export function makeAtlas(scene, systems) {
       ),
     );
     const paths = moons.map(() => orbit(proxy, 1, 0xb5c6dc, 0.32));
-    return (visible, detail, overview, t) => {
+    const proxyBodies = [sun, ...moons];
+    for (const body of proxyBodies) body.material.transparent = true;
+    return (visible, detail, overview, t, opacity = 1) => {
       const detailed = detail || (!LOW_POLY && overview);
       root.visible = visible && detailed;
-      proxy.visible = visible && !detailed;
+      proxy.visible = visible && !detailed && opacity > 0;
       if (!proxy.visible) return;
+      for (const body of proxyBodies) body.material.opacity = opacity;
+      for (const path of paths) path.material.opacity = 0.32 * opacity;
       proxy.position.copy(root.position);
       proxy.scale.copy(root.scale);
       sun.rotation.y = t * 0.24;
@@ -836,20 +866,8 @@ export function makeAtlas(scene, systems) {
             rate = [0.68, -0.53, 0.43],
             a = base[j] + t * 0.033 * rate[j];
           p.set(Math.cos(a) * radii[j], 0, Math.sin(a) * radii[j]);
-        } else if (i === 1) {
-          const r = Math.hypot(p.x, p.z),
-            a = Math.atan2(p.z, p.x) + t * [0.16, 0.12, 0.09, 0.07][j];
-          p.set(
-            Math.cos(a) * r,
-            p.y + Math.sin(t * 0.9 + j) * 0.16,
-            Math.sin(a) * r,
-          );
         } else if (i === 2) {
-          p.set(
-            Math.sin(t * 0.36) * 3.36,
-            0.14,
-            Math.cos(t * 0.36) * 3.36,
-          );
+          p.set(Math.sin(t * 0.36) * 3.36, 0.14, Math.cos(t * 0.36) * 3.36);
         }
         paths[j].scale.setScalar(Math.hypot(p.x, p.z));
         paths[j].position.y = p.y;

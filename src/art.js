@@ -193,84 +193,106 @@ export const analogies = (n) => [
   [n / 100000, "本长篇小说", "每本按 10 万 Token 计"],
   [n / 86400, "天", "每秒读一个 Token，昼夜不停"],
 ];
-export function poster(s, user = "") {
-  const a = document.createElement("canvas");
-  a.width = 2400;
-  a.height = 1350;
-  const c = a.getContext("2d");
-  sky(c, 2400, 1350);
-  function label(str, x, y, size, color = "#fff", weight = 600, width = 2100) {
-    c.font = weight + " " + size + "px system-ui";
-    c.fillStyle = color;
-    c.fillText(str, x, y, width);
+export function poster(s, user, prints, host) {
+  const a = document.createElement("canvas"),
+    controls = document.createElement("div");
+  a.className = "poster";
+  controls.className = "layouts";
+  function paint(vertical) {
+    a.width = vertical ? 1350 : 2400;
+    a.height = vertical ? 2400 : 1350;
+    const c = a.getContext("2d");
+    sky(c, a.width, a.height);
+    function label(str, x, y, size, color = "#fff", weight = 600, width = 990) {
+      c.font = weight + " " + size + "px system-ui";
+      c.fillStyle = color;
+      c.fillText(str, x, y, width);
+    }
+    const x = vertical ? 120 : 105;
+    const g = c.createLinearGradient(x, 0, x + 1030, 0);
+    ["#ffe1ff", "#c1eaff", "#e2ffe6", "#fff0c4", "#f7d9ff"].forEach((v, i) =>
+      g.addColorStop(i / 4, v),
+    );
+    c.font = "700 41px DshOrbitron, sans-serif";
+    c.fillStyle = "#e6f4ff";
+    c.fillText("✦   DSH UNIVERSE   " + s.year, x, 144);
+    label(fmt(s.total) + " tokens", x, 330, 150, g, 800, vertical ? 1110 : 990);
+    label(
+      s.top.length +
+        " 个模型   ·   " +
+        s.count.toLocaleString() +
+        " 条用量记录",
+      x,
+      409,
+      40,
+      "#b3c8df",
+      500,
+    );
+    const columns = [
+      ["最常用模型", s.top[0][0], "占全年 Token 的 " + s.share + "%"],
+      [
+        "用量换算",
+        Number((s.total / 100000).toPrecision(3)) + " 本长篇小说",
+        "每本按 10 万 Token 计",
+      ],
+      ["年度足迹", s.days + " 个活跃日", s.peak[0] + " 用量最高"],
+    ];
+    columns.forEach(([title, value, detail], i) => {
+      const y = 600 + i * (vertical ? 286 : 247);
+      c.fillStyle = "#a2d8ff36";
+      c.fillRect(x, y - 123, vertical ? 1110 : 970, 2);
+      c.save();
+      c.translate(x + 113, y);
+      c.scale(0.54, 0.54);
+      art(c, i + 1);
+      c.restore();
+      label(title, x + 265, y - 52, 32, "#afcedf");
+      label(value, x + 265, y + 22, 57, "white", 750, vertical ? 835 : 705);
+      label(detail, x + 265, y + 83, 34, "#bdcfe7", 400);
+    });
+    const cx = vertical ? 675 : 1745,
+      cy = vertical ? 1855 : 650;
+    c.textAlign = "center";
+    label(
+      "✦    A N N U A L    C O L L E C T I O N    ✦",
+      cx,
+      cy - 417,
+      29,
+      "#b6d1de",
+    );
+    prints.forEach((img, i) => {
+      c.save();
+      c.translate(cx + (i - 1) * 403, cy + Math.abs(i - 1) * 42);
+      c.rotate((i - 1) * 0.068);
+      c.beginPath();
+      c.roundRect(-194, -291, 388, 582, 18);
+      c.shadowColor = s.cards[i].foil ? "#8be5ff99" : "#000b";
+      c.shadowBlur = 52;
+      c.fillStyle = "#101527";
+      c.fill();
+      c.shadowBlur = 0;
+      c.strokeStyle = s.cards[i].foil ? g : "#bfdbff88";
+      c.lineWidth = 5;
+      c.stroke();
+      c.clip();
+      c.drawImage(img, -194, -291, 388, 582);
+      c.restore();
+    });
+    label(user || "DSH UNIVERSE", cx, cy + 439, 44, g, 700);
+    Array.from(controls.children).forEach((b, i) =>
+      b.setAttribute("aria-pressed", String(!!i === vertical)),
+    );
   }
-  const palette = ["#ffe1ff", "#c1eaff", "#e2ffe6", "#fff0c4", "#f7d9ff"];
-  const g = c.createLinearGradient(1380, 0, 2272, 0);
-  palette.forEach((v, i) => g.addColorStop(i / 4, v));
-  c.font = "700 46px DshOrbitron, sans-serif";
-  c.fillStyle = "#fff";
-  c.fillText("✦   DSH UNIVERSE   " + s.year, 128, 146);
-  if (user) {
-    c.save();
-    const owner = "Owner";
-    c.font = "700 22px DshOrbitron, sans-serif";
-    const ownerW = c.measureText(owner).width;
-    c.font = "600 34px system-ui, sans-serif";
-    const nameW = Math.min(680, c.measureText(user).width);
-    const gap = 16;
-    const plateW = 26 + ownerW + gap + nameW + 24;
-    c.fillStyle = "rgba(4, 10, 24, .55)";
-    c.beginPath();
-    c.roundRect(128, 174, plateW, 58, 29);
-    c.fill();
-    c.strokeStyle = "rgba(205, 230, 255, .34)";
-    c.lineWidth = 1.5;
-    c.stroke();
-    c.textBaseline = "middle";
-    c.fillStyle = "#a8d7e8";
-    c.font = "700 22px DshOrbitron, sans-serif";
-    c.fillText(owner, 154, 203);
-    c.fillStyle = "rgba(220, 235, 255, .3)";
-    c.fillRect(154 + ownerW + 7, 186, 1.5, 34);
-    c.fillStyle = "#eef5ff";
-    c.font = "600 34px system-ui, sans-serif";
-    c.fillText(user, 154 + ownerW + gap, 204, 680);
-    c.restore();
-  }
-  c.save();
-  c.textAlign = "right";
-  c.font = "800 184px system-ui, sans-serif";
-  c.fillStyle = g;
-  c.fillText(fmt(s.total) + " tokens", 2272, 210, 1160);
-  c.font = "500 36px system-ui, sans-serif";
-  c.fillStyle = "#bdcfe7";
-  c.fillText(
-    s.top.length + " 个模型   ·   " + s.count.toLocaleString() + " 条用量记录",
-    2272,
-    278,
-    1160,
-  );
-  c.restore();
-  c.textAlign = "center";
-  const columns = [
-    ["最常用模型", s.top[0][0], "占全年 Token 的 " + s.share + "%"],
-    [
-      "用量换算",
-      Number((s.total / 100000).toPrecision(3)) + " 本长篇小说",
-      "每本按 10 万 Token 计",
-    ],
-    ["年度足迹", s.days + " 个活跃日", s.peak[0] + " 用量最高"],
-  ];
-  columns.forEach(([title, value, detail], i) => {
-    const x = 450 + i * 750;
-    c.save();
-    c.translate(x, 610);
-    c.scale(1.32, 1.32);
-    art(c, i + 1);
-    c.restore();
-    label(title, x, 890, 34, "#cadcf6");
-    label(value, x, 972, 58, "white", 700, 720);
-    label(detail, x, 1040, 40, "#bdcfe7", 400);
+  ["横版", "竖版"].forEach((name, i) => {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.onclick = () => paint(!!i);
+    controls.append(b);
   });
+  host.append(a, controls);
+  paint(
+    host.clientWidth < host.clientHeight ||
+      host.closest("main").clientWidth < 660,
+  );
   return a;
 }

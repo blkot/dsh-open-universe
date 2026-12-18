@@ -19,13 +19,13 @@ session.list、follow、page 将可见非空主会话历史传给当前客户端
 
 按 assistant/message 和 compaction/summary 的 totalTokens 汇总，缺失时用输入加输出。使用 request/context 和压缩自身模型。按事件类型、时间、用量及消息 ID（缺失时用序号）近似去重。与账单可能有差异。
 
-按本地时间从 2026 至当年选取。按 Token 排模型与峰值日，按记录数排小时。活跃日指有用量记录的日期。没有在线时长和全站排名。卡片按首位占比 75%、每 6 小时时段、30 个活跃日分档。分享图含模型名、用量和峰值日。
+按本地时间从 2026 至当年选取。按 Token 排模型与峰值日，按记录数排小时。活跃日指有用量记录的日期。没有在线时长和全站排名。模型偏好、活跃时段和活跃日期各有 8 张候选卡。具体规则见 [卡包设计](docs/card-pack-expansion.md) 和 `src/achievements.js`。分享图含三张卡、可选署名、模型名、用量和峰值日。
 
 ## 文档与本地化
 
 - `README.md` 为英文主文档，`README.zh.md` 为中文文档，顶部互相链接；安装速查见 `INSTALL.md`，版本变更见 `CHANGELOG.md`。
 - `locale/en.json` 与 `locale/zh.json` 提供 DSH 插件列表使用的 `meta.title`、`meta.description` 和 `meta.detail`；`meta.detail` 分别指向对应语言的 README。`package.json` 通过 `./locale/*.json` 导出这些文件，并在 `files` 中随包发布。
-- 第三方资源许可位于根目录的 `THREE-LICENSE.txt`、`ORBITRON-LICENSE.txt`、`VT323-LICENSE.txt`；未接入的 24 张卡包扩充设计稿位于 `docs/card-pack-expansion.md`。
+- 第三方资源许可位于根目录的 `NOBLE-HASHES-LICENSE.txt`、 `THREE-LICENSE.txt`、`ORBITRON-LICENSE.txt`、`VT323-LICENSE.txt`；24 张成就卡的判定规则位于 `docs/card-pack-expansion.md`。
 
 ## 发布正式版
 
@@ -55,11 +55,11 @@ session.list、follow、page 将可见非空主会话历史传给当前客户端
 
 ### 本地调试导航
 
-按住 Shift 点击左上角 DSH UNIVERSE，可以显示或隐藏章节导航、重播和返回全景控件。开关只在当前面板有效。默认按旅程顺序前进，启程时选年份，最后在分享页重新启程。启程页不使用控件扫描纹。
+按住 Shift 点击左上角 DSH UNIVERSE，可以显示或隐藏章节导航、重播和返回全景控件。开关只在当前面板有效。在星图上可用顶部三点切换星系。打开模型榜、打开用量榜、查看任一活跃日分别标记三站完成。下一站优先选择尚未完成的星系，重新启程会清空完成状态。启程页不使用控件扫描纹。
 
 ### 用户名与 DSH 账号
 
-模拟 Unix 启动画面先在 CRT 内完成 `login:` 输入，之后提示符显示 `用户名@dsh`（默认 admin 或留空时显示 `admin@dsh`，卡片、合集与年度星图不刻印署名）。启动界面的用户名 / YEAR IN TOKENS 行左侧有笔状编辑图标，可返回 `login:` 界面编辑用户名并按 Enter 继续。用户名保存在本地 `localStorage`，下次打开自动预填。若当前 DSH 已登录，插件调用 `remote.account.getProfile` 读取账号显示名与 ID 作为输入建议；不读取联系人、头像或令牌。账号接口不可用时回退为手动输入。
+模拟 Unix 启动画面先在 CRT 内完成 `login:` 输入，之后提示符显示 `用户名@dsh`（默认 admin 或留空时显示 `admin@dsh`，卡片、合集与年度星图不刻印署名）。启动界面的用户名 / YEAR IN TOKENS 行左侧有笔状编辑图标，可返回 `login:` 界面编辑用户名并按 Enter 继续。用户名保存在本地 `localStorage`，下次打开自动预填。若当前 DSH 已登录，插件调用 `remote.account.getProfile` 读取账号显示名与 ID 作为输入建议，账号和署名均不参与年度卡牌排序；不读取联系人、头像或令牌。账号接口不可用时回退为手动输入。
 
 ### 观测台启动
 

@@ -1,3 +1,4 @@
+import { achievements } from "./achievements.js";
 // Discard content immediately, including for pages read in reverse order.
 function compact({ event: { type, time, seq, data } }) {
   if (type === "request/context") return { seq, model: data.model };
@@ -48,9 +49,21 @@ async function read(api, sessionId, signal) {
   if (!page) throw Error("缺少快照");
   const throughSeq = page.cursor,
     rows = [];
-  let beforeSeq = Infinity;
+  let beforeSeq = Infinity,
+    genesis = Infinity;
   while (true) {
-    rows.push(...page.records.map(compact).filter(Boolean));
+    for (const record of page.records) {
+      const { type, time } = record.event;
+      if (
+        (type === "user/message" || type === "assistant/message") &&
+        Number.isSafeInteger(time) &&
+        time > 0 &&
+        time <= 8640000000000000
+      )
+        genesis = Math.min(genesis, time);
+      const usage = compact(record);
+      if (usage) rows.push(usage);
+    }
     if (!page.hasMore) break;
     const next = page.records[0]?.event.seq;
     if (!(next < beforeSeq)) throw Error("分页游标无效");
@@ -62,7 +75,7 @@ async function read(api, sessionId, signal) {
     if (!res.ok) throw res.error;
     page = res.value;
   }
-  return calls(rows);
+  return { usage: calls(rows), genesis };
 }
 export async function load(api, signal, progress) {
   const res = await api.list({}, signal);
@@ -71,12 +84,15 @@ export async function load(api, signal, progress) {
     (x) => !x.blank && x.origin !== "subagent" && x.origin !== "side",
   );
   const all = [];
-  let failed = 0,
+  let genesis = Infinity,
+    failed = 0,
     done = 0;
   for (const item of list) {
     signal.throwIfAborted();
     try {
-      all.push(...(await read(api, item.sessionId, signal)));
+      const session = await read(api, item.sessionId, signal);
+      genesis = Math.min(genesis, session.genesis);
+      all.push(...session.usage);
     } catch {
       signal.throwIfAborted();
       failed++;
@@ -85,14 +101,16 @@ export async function load(api, signal, progress) {
   }
   return {
     all: [...new Map(all.map((row) => [row.key, row])).values()],
+    genesis: Number.isFinite(genesis) ? genesis : null,
     failed,
   };
 }
 const rank = (m) =>
   [...m].sort(
-    (a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])),
+    (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
   );
-export function report(all, year) {
+export function report(all, year, genesis = null) {
+  let firstUsage = Infinity;
   let total = 0,
     count = 0;
   const dayMs = 86400000;
@@ -114,6 +132,7 @@ export function report(all, year) {
   const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
   for (const { time, tokens, model } of all) {
     const d = new Date(time);
+    if (d.getTime() > 0) firstUsage = Math.min(firstUsage, d.getTime());
     if (d.getFullYear() !== year) continue;
     total += tokens;
     count++;
@@ -129,7 +148,7 @@ export function report(all, year) {
     hour = rank(hours)[0][0],
     share = Math.round((100 * top[0][1]) / total);
   const daysCount = days.size;
-  return {
+  const stats = {
     total,
     count,
     top,
@@ -139,21 +158,7 @@ export function report(all, year) {
     calendar,
     peak: rank(days)[0],
     year,
-    cards: [
-      [
-        share >= 75 ? "恒星守望者" : "星际旅行家",
-        top[0][0] + " 占全年用量的 " + share + "%",
-      ],
-      [
-        ["午夜观星人", "晨光捕手", "白昼领航员", "暮色追光者"][
-          Math.floor(hour / 6)
-        ],
-        hour + " 点是回复与压缩记录最多的时段",
-      ],
-      [
-        daysCount >= 30 ? "长航探索家" : "星图绘制者",
-        daysCount + " 个活跃日，留下 " + count + " 条用量记录",
-      ],
-    ],
   };
+  // Summary-only imports may lack both kinds of message.
+  return { ...stats, cards: achievements(stats, hours, genesis ?? firstUsage) };
 }

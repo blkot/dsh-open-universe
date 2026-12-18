@@ -439,11 +439,8 @@ main[data-crt] #caption h1 {
     linear-gradient(#f4faff, #f4faff);
   background-clip: text;
   -webkit-background-clip: text;
-  filter:
-    drop-shadow(0 2px 4px #030815)
-    drop-shadow(0 0 0.17em #bdeaff99)
-    drop-shadow(0 0 0.48em #7dbfff77)
-    drop-shadow(0 0 1.05em #5ca6ff55);
+  filter: drop-shadow(0 2px 4px #030815) drop-shadow(0 0 0.17em #bdeaff99)
+    drop-shadow(0 0 0.48em #7dbfff77) drop-shadow(0 0 1.05em #5ca6ff55);
 }
 main[data-crt] #tags button {
   border-radius: 9px;
@@ -595,15 +592,14 @@ main:is([data-scene="ranking"], [data-scene="measure"]) #overlay {
   place-items: center;
   pointer-events: none;
   background: radial-gradient(#101b30d4, #01040ae8);
-  perspective: 1200px;
 }
 .board {
   --height: min(calc(100cqh - 212px), 121cqw, 810px);
   height: var(--height);
   width: min(91cqw, calc(var(--height) * 0.82));
-  transform: translateY(-30px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))
-    rotateZ(-0.7deg);
-  transition: transform 0.35s ease-out;
+  --board-offset: -30px;
+  transform: translateY(var(--board-offset)) perspective(1450px)
+    rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotateZ(-0.7deg);
   pointer-events: auto;
   isolation: isolate;
   position: relative;
@@ -792,7 +788,7 @@ main[data-crt] .board h2 {
 @container (max-height:665px) {
   .board {
     --height: min(calc(100cqh - 179px), 121cqw);
-    transform: translateY(-28px) rotateY(var(--ry, 0deg));
+    --board-offset: -28px;
   }
 }
 main[data-scene="tokens"] h1 {
@@ -824,9 +820,7 @@ main[data-scene="tokens"] h1 {
     linear-gradient(#d7deef, #d7deef);
   background-clip: text;
   -webkit-background-clip: text;
-  filter:
-    drop-shadow(0 1px 4px #010412)
-    drop-shadow(0 0 12px #89baff77);
+  filter: drop-shadow(0 1px 4px #010412) drop-shadow(0 0 12px #89baff77);
   letter-spacing: 0.075em;
   white-space: nowrap;
   user-select: none;
@@ -888,12 +882,11 @@ main:is([data-scene="boot"], [data-scene="intro"]) > canvas:first-child {
     justify-content: flex-start;
     padding: clamp(58px, 8cqh, 88px) 0 0 clamp(24px, 4cqw, 64px);
     background: none;
-    perspective: none;
   }
   main:is([data-scene="ranking"], [data-scene="measure"]) .board {
     --height: min(calc(100cqh - 220px), 680px);
     width: min(38cqw, 450px);
-    transform: translateY(0) rotateZ(-0.7deg);
+    --board-offset: 0px;
     box-shadow:
       0 20px 54px #000b,
       0 0 30px #afe3ff1c;
@@ -909,7 +902,10 @@ main:is([data-scene="boot"], [data-scene="intro"]) > canvas:first-child {
   border-radius: 9px;
   background: rgba(7, 14, 24, 0.86);
   color: #fff1bc;
-  font: 700 14px/1.2 DshOrbitron, system-ui, sans-serif;
+  font:
+    700 14px/1.2 DshOrbitron,
+    system-ui,
+    sans-serif;
   letter-spacing: 0.04em;
   text-shadow: 0 1px 6px #000;
   white-space: nowrap;
@@ -927,4 +923,126 @@ main:is([data-scene="boot"], [data-scene="intro"]) > canvas:first-child {
   height: 16px;
   transform: translateX(-50%);
   background: linear-gradient(#ffd36bcc, transparent);
+}
+#hops {
+  position: absolute;
+  top: clamp(12px, 2.8cqh, 29px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+}
+#hops button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+}
+#hops button::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1px solid #abc2da;
+  border-radius: 50%;
+  transition:
+    transform 0.25s,
+    background 0.25s;
+}
+#hops button[data-done]::before {
+  background: #99bbcd;
+}
+#hops button:is(:hover, [aria-current="true"])::before {
+  transform: scale(1.35);
+  background: #dcf6b6;
+  border-color: #edffda;
+  box-shadow: 0 0 12px #ccffaa99;
+}
+@container (max-width:520px) {
+  #hops {
+    top: 50px;
+  }
+}
+main[data-crt] .board .scale-row {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.4em;
+  text-align: left;
+  align-items: center;
+  font-size: clamp(12px, 4cqw, 24px);
+  background-clip: border-box;
+  color: #e4ebf4;
+  font-weight: 600;
+}
+main[data-crt] .board h2.scale-row {
+  background: none;
+  font-size: 5cqw;
+  padding: 0 2cqw;
+}
+.scale-value {
+  display: inline-block;
+  white-space: nowrap;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(
+      110deg,
+      #a5e7ef 25%,
+      #fff 45%,
+      #e4ffc6 51%,
+      #a5e7ef 70%
+    )
+    100% 0/300% 100%;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 0.2em #76edff66);
+  animation: glint-value 4s ease-in-out infinite;
+}
+.scale-row strong {
+  font-size: 1.22em;
+}
+main[data-scene="tokens"] #caption h1 .scale-value {
+  font-size: 1.26em;
+  text-shadow: none;
+  animation:
+    glint-value 3s ease-in-out infinite,
+    resolve-value 0.48s ease-out;
+}
+@keyframes glint-value {
+  0% {
+    background-position: 100% 0;
+  }
+  45%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+@keyframes resolve-value {
+  from {
+    transform: translateY(0.15em) scale(0.92);
+    opacity: 0.3;
+    filter: blur(3px);
+  }
+}
+main[data-scene="poster"] #overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+#overlay canvas.poster {
+  min-height: 0;
+  flex: 1;
+}
+.layouts {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.layouts button[aria-pressed="true"] {
+  background: #c5d9ca;
+  color: #101a21;
 }
