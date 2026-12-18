@@ -32,7 +32,7 @@ jobs:
         run: |
           npm pack --ignore-scripts
           sha256sum *.tgz > SHA256SUMS
-          printf '在 DSH 的「插件 → 添加插件」中粘贴以下地址安装最新正式版。\n\nhttps://github.com/%s\n\n更新发现请使用 README 中的正式版索引。\n\n' "$GITHUB_REPOSITORY" > notes.md
+          printf '在 DSH 的「插件 → 添加插件」中粘贴以下地址安装最新正式版。\n\nhttps://github.com/%s\n\n[安装与更新指南](https://github.com/blkot/dsh-open-universe/blob/stable/INSTALL.md)\n\n' "$GITHUB_REPOSITORY" > notes.md
           awk '/^## /{if(found)exit;found=($2==version)} found' version="$GITHUB_REF_NAME" CHANGELOG.md >> notes.md
           args=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease); fi
