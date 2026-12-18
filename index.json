@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "title": {
+    "en": "DSH Open Universe",
+    "zh": "DSH 年度宇宙"
+  },
+  "plugins": [
+    {
+      "name": "dsh-open-universe",
+      "title": {
+        "en": "Open Universe",
+        "zh": "年度宇宙"
+      },
+      "description": "DSH 年度模型偏好、Token 用量与成就卡包",
+      "homepage": "https://github.com/blkot/dsh-open-universe",
+      "repository": {
+        "url": "https://github.com/blkot/dsh-open-universe"
+      },
+      "versions": [
+        {
+          "version": "0.1.1",
+          "publishTimestamp": 1797583808,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/blkot/dsh-open-universe",
+            "commit": "cdf2191a67d1e8e8853ab74c28d2fca11547dab7"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5"
+          }
+        }
+      ]
+    }
+  ]
+}
