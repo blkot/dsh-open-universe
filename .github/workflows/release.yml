@@ -2,6 +2,8 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+concurrency: dsh-release
 permissions:
   contents: write
 jobs:
@@ -9,25 +11,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm install --global pnpm@11.0.8
       - name: Validate version and bundled client
+        if: github.event_name == 'push'
         run: |
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
           pnpm install --frozen-lockfile
           pnpm test
           pnpm build
           git diff --exit-code -- client.js
-      - name: Publish pinned DSH install address
+      - name: Publish GitHub Release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           npm pack --ignore-scripts
           sha256sum *.tgz > SHA256SUMS
-          printf '在 DSH 的「插件 → 添加插件」中粘贴以下整行。\n\n```text\ngithub:%s#%s\n```\n\n没有更新入口时，先卸载旧插件，再安装此版本。\n\n' "$GITHUB_REPOSITORY" "$(git rev-parse HEAD)" > notes.md
+          printf '在 DSH 的「插件 → 添加插件」中粘贴以下地址安装最新正式版。\n\nhttps://github.com/%s\n\n更新发现请使用 README 中的正式版索引。\n\n' "$GITHUB_REPOSITORY" > notes.md
           awk '/^## /{if(found)exit;found=($2==version)} found' version="$GITHUB_REF_NAME" CHANGELOG.md >> notes.md
           args=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md "${args[@]}" *.tgz SHA256SUMS
+      - name: Promote published stable releases only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node scripts/publish-index.mjs

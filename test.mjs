@@ -85,3 +85,13 @@ test("原生插件与预构建客户端使用同一包名", async () => {
   assert.equal(loaded.id, pkg.name);
   assert.equal(loaded.factory(() => ({})).name, pkg.name);
 });
+
+import { stableReleases } from "./scripts/publish-index.mjs";
+test("索引只列出已发布正式版并按语义版本排序", () => {
+  const release = (tag_name, extra) => ({ tag_name, published_at: "2026-12-18T00:00:00Z", ...extra });
+  assert.deepEqual(stableReleases([
+    release("v0.1.9"), release("v0.1.10"), release("main"), release("v0.2.0-beta.1"),
+    release("v1.0.0", { draft: true }), release("v2.0.0", { prerelease: true }),
+    release("v3.0.0", { published_at: null }),
+  ]).map(r => r.tag_name), ["v0.1.10","v0.1.9"]);
+});

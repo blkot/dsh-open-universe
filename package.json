@@ -1,6 +1,6 @@
 {
   "name": "dsh-open-universe",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "DSH 年度宇宙 · 在右侧栏探索你的年度模型、用量和成就",
   "exports": {
@@ -34,7 +34,6 @@
   "devDependencies": {
     "esbuild": "0.25.12"
   },
-  "private": true,
   "repository": {
     "type": "git",
     "url": "git+https://github.com/blkot/dsh-open-universe.git"

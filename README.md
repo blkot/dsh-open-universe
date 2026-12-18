@@ -4,13 +4,25 @@
 
 ## 安装
 
-1. 打开 [最新正式版](https://github.com/blkot/dsh-open-universe/releases/latest)，复制发布说明中以 github: 开头、包含完整提交号的一行。
-2. 在 DSH 的「插件 → 添加插件」输入框粘贴整行，点击「安装」，按提示启用或重载。无需自行构建。使用 DSH 0.2.2-rc.5 或更高版本。
-3. 在其他设备使用同一行地址即可安装相同代码。开发者也可以直接粘贴包含 package.json 的项目目录绝对路径。
+在 DSH 的「插件 → 添加插件」输入框粘贴以下公开地址，点击「安装 → 立即启用」。无需 GitHub 账号或手动构建。适用于 DSH 0.2.2-rc.5 及以上版本。
 
-### 更新与迁移
+~~~text
+https://github.com/blkot/dsh-open-universe
+~~~
 
-插件使用 DSH 自带的插件管理器，不自行检查或下载更新。Git 安装固定到具体提交，不会自动跟随 main。若 DSH 提供对应更新入口，请使用该入口。没有入口时，先卸载插件，再粘贴目标发布页的安装地址。回退时同样使用[历史发布页](https://github.com/blkot/dsh-open-universe/releases)中对应版本的地址。
+默认分支 stable 只跟随[正式发布](https://github.com/blkot/dsh-open-universe/releases)。日常开发在 main，普通提交和预发布不会推进 stable。
+
+### 在 DSH 中发现新版
+
+DSH 0.2.2-rc.5 不会为普通仓库地址自动订阅 GitHub Releases。直接安装后，可卸载并用同一地址重装以升级。希望在 DSH 中发现新版的用户，请从以下索引安装。
+
+1. 在「插件」中启用「自定义插件索引」，进入「发现 → 添加索引源」。
+2. 粘贴下方索引 URL，添加后从「发现」安装年度宇宙。若已用普通仓库地址或本地路径安装，请先卸载旧安装再切换来源。
+3. 在「发现」刷新索引查看兼容的正式版，按提示确认更新。索引不提供开发提交或测试版。插件本身不会静默更新。
+
+~~~text
+https://raw.githubusercontent.com/blkot/dsh-open-universe/index/index.json
+~~~
 
 曾安装 @local/dsh-open-universe 的设备请先移除旧包，再安装 dsh-open-universe。不要同时启用两者。
 
@@ -28,5 +40,4 @@ session.list、follow、page 将可见非空主会话历史传给当前客户端
 
 pnpm install 后运行 pnpm build 和 pnpm test。client.js 为预构建入口。已在隔离 DSH Web profile 和 Chrome 验证。桌面 WebView 下载路径未验证。
 
-
-发布时同步更新 package.json 版本与 CHANGELOG.md，提交重新构建的 client.js，再推送对应的 vX.Y.Z 标签。GitHub Actions 校验版本、测试与构建一致性，发布固定安装地址、安装包和 SHA-256 校验值。
+开发请检出 main。发布时同步更新 package.json 和 CHANGELOG.md，重新构建 client.js，提交至 main，并推送对应的 vX.Y.Z 标签。工作流在 GitHub Release 发布成功后才同步 stable 和 index。可手动运行 Release 工作流重新同步已发布版本。
