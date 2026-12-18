@@ -193,7 +193,7 @@ export const analogies = (n) => [
   [n / 100000, "本长篇小说", "每本按 10 万 Token 计"],
   [n / 86400, "天", "每秒读一个 Token，昼夜不停"],
 ];
-export function poster(s) {
+export function poster(s, user = "") {
   const a = document.createElement("canvas");
   a.width = 2400;
   a.height = 1350;
@@ -204,22 +204,43 @@ export function poster(s) {
     c.fillStyle = color;
     c.fillText(str, x, y, width);
   }
-  const g = c.createLinearGradient(120, 0, 1500, 0);
-  ["#ffe1ff", "#c1eaff", "#e2ffe6", "#fff0c4", "#f7d9ff"].forEach((v, i) =>
-    g.addColorStop(i / 4, v),
-  );
+  const palette = ["#ffe1ff", "#c1eaff", "#e2ffe6", "#fff0c4", "#f7d9ff"];
+  const g = c.createLinearGradient(1380, 0, 2272, 0);
+  palette.forEach((v, i) => g.addColorStop(i / 4, v));
   c.font = "700 46px DshOrbitron, sans-serif";
   c.fillStyle = "#fff";
-  c.fillText("✦   DSH UNIVERSE   " + s.year, 128, 150);
-  label(fmt(s.total) + " tokens", 115, 390, 198, g, 800);
-  label(
+  c.fillText("✦   DSH UNIVERSE   " + s.year, 128, 146);
+  if (user) {
+    c.save();
+    c.font = "600 34px system-ui, sans-serif";
+    const plate = "✦  " + user;
+    const plateW = Math.min(760, c.measureText(plate).width) + 40;
+    c.fillStyle = "rgba(4, 10, 24, .55)";
+    c.beginPath();
+    c.roundRect(128, 174, plateW, 58, 29);
+    c.fill();
+    c.strokeStyle = "rgba(205, 230, 255, .34)";
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.fillStyle = "#eef5ff";
+    c.textBaseline = "middle";
+    c.fillText(plate, 150, 202, 720);
+    c.restore();
+  }
+  c.save();
+  c.textAlign = "right";
+  c.font = "800 184px system-ui, sans-serif";
+  c.fillStyle = g;
+  c.fillText(fmt(s.total) + " tokens", 2272, 210, 1160);
+  c.font = "500 36px system-ui, sans-serif";
+  c.fillStyle = "#bdcfe7";
+  c.fillText(
     s.top.length + " 个模型   ·   " + s.count.toLocaleString() + " 条用量记录",
-    128,
-    503,
-    54,
-    "#bdcfe7",
-    400,
+    2272,
+    278,
+    1160,
   );
+  c.restore();
   c.textAlign = "center";
   const columns = [
     ["最常用模型", s.top[0][0], "占全年 Token 的 " + s.share + "%"],
@@ -233,20 +254,22 @@ export function poster(s) {
   columns.forEach(([title, value, detail], i) => {
     const x = 450 + i * 750;
     c.save();
-    c.translate(x, 742);
+    c.translate(x, 610);
+    c.scale(1.32, 1.32);
     art(c, i + 1);
     c.restore();
-    label(title, x, 956, 32, "#cadcf6");
-    label(value, x, 1034, 53, "white", 700, 675);
-    label(detail, x, 1098, 37, "#bdcfe7", 400);
+    label(title, x, 890, 34, "#cadcf6");
+    label(value, x, 972, 58, "white", 700, 720);
+    label(detail, x, 1040, 40, "#bdcfe7", 400);
   });
   c.textAlign = "left";
   label(
     "DSH  /  年度宇宙     ·     " + s.total.toLocaleString() + " tokens",
     128,
-    1230,
+    1238,
     36,
     "#98abc8",
+
     400,
   );
   return a;

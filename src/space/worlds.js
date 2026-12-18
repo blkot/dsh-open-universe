@@ -135,9 +135,57 @@ export function makeTerminal({
     const blocks = Math.min(14, Math.floor(boot.age * 16));
     const ready = !!report && step === 100;
     const blink = Math.floor(t * 2) % 2;
+    if (boot.needName) {
+      const shown = boot.nameDraft || "";
+      const cursorOn = Math.floor(t * 2) % 2 === 0;
+      const loginKey =
+        "login/" +
+        (boot.account || "") +
+        "/" +
+        shown +
+        "/" +
+        (cursorOn ? "1" : "0");
+      if (last === loginKey) return;
+      last = loginKey;
+      c.shadowBlur = 0;
+      c.textAlign = "left";
+      c.fillStyle = "#10151c";
+      c.fillRect(0, 0, 1024, 700);
+      c.font = "42px DshVT, monospace";
+      c.fillStyle = "#8adbad";
+      c.fillText("DSH/UNIX   ::   OBSERVATORY", 72, 92, 880);
+      c.fillStyle = "#579573";
+      c.fillText("--------------------------------------", 72, 144, 880);
+      c.fillStyle = "#dae0ea";
+      c.font = "54px DshVT, monospace";
+      c.fillText("login:", 72, 306, 150);
+      c.fillStyle = "#e9f7e2";
+      c.fillText(shown, 244, 306, 660);
+      const typedW = Math.min(c.measureText(shown).width, 660);
+      if (cursorOn) c.fillRect(244 + typedW + 7, 264, 24, 46);
+      c.font = "30px DshVT, system-ui, sans-serif";
+      c.fillStyle = boot.account ? "#8adbad" : "#8a95a4";
+      c.fillText(
+        boot.account
+          ? "DSH 账号: " + boot.account
+          : "输入名字（中文 / English）后按 Enter 进入",
+        72,
+        492,
+        880,
+      );
+      c.fillStyle = "#8a95a4";
+      c.fillText(
+        "Enter 确认 · 留空或输入 admin 使用默认用户（不署名）",
+        72,
+        546,
+        880,
+      );
+      screen.needsUpdate = true;
+      return;
+    }
     const title = !closing && zoom > 0.38;
     const key = title
-      ? "title" + report.year + boot.font + boot.hot + (zoom === 1)
+      ? "title" + report.year + boot.font + boot.hot + boot.user + (zoom === 1)
       : [
           closing,
           boot.hot,
@@ -150,11 +198,19 @@ export function makeTerminal({
           boot.error,
           report?.year,
           boot.font,
+          boot.user,
         ].join("/");
     if (last === key) return;
     last = key;
     if (title || closing) {
-      drawTitle(c, report.year, boot.hot, closing || zoom === 1, closing);
+      drawTitle(
+        c,
+        report.year,
+        boot.hot,
+        closing || zoom === 1,
+        closing,
+        boot.user,
+      );
       screen.needsUpdate = true;
       return;
     }
@@ -202,10 +258,28 @@ export function makeTerminal({
         c.textAlign = "left";
       } else {
         line("DeepSeek Harness  /  local terminal", 72, 81, grey);
-        line("local@dsh", 72, 119, mint);
-        line("~", 230, 119, "#8ca8ef");
-        line("% dsh-universe " + (report?.year ?? ""), 262, 119);
-        line("Your year on DeepSeek Harness", 72, 188);
+        const who = boot.user ? boot.user + "@dsh" : "local@dsh";
+        c.font = "39px DshVT, monospace";
+        const whoW = Math.min(c.measureText(who).width, 360);
+        line(who, 72, 119, mint, 360);
+        line("~", 72 + whoW + 12, 119, "#8ca8ef");
+        line(
+          "% dsh-universe " + (report?.year ?? ""),
+          72 + whoW + 52,
+          119,
+          white,
+          Math.max(180, 828 - whoW),
+        );
+        line(
+          boot.user
+            ? boot.user + "  /  your year on DeepSeek Harness"
+            : "Your year on DeepSeek Harness",
+          72,
+          188,
+          white,
+          880,
+          boot.user ? 32 : 39,
+        );
         if (ready) {
           line(
             failed
@@ -287,7 +361,32 @@ export function makeTerminal({
     return boot.push === 1;
   }
   const center = V(),
-    edge = V();
+    edge = V(),
+    edgeY = V();
+  function placeRect(node, viewport, x, y, width, height) {
+    camera.updateMatrixWorld();
+    panel.updateWorldMatrix(true, false);
+    const ww = 3.89,
+      wh = 2.65,
+      px = ((x + width / 2 - 512) / 1024) * ww,
+      py = (0.5 - (y + height / 2) / 700) * wh;
+    center.set(px, py, 0).applyMatrix4(panel.matrixWorld).project(camera);
+    edge
+      .set(px + ((width / 2) / 1024) * ww, py, 0)
+      .applyMatrix4(panel.matrixWorld)
+      .project(camera);
+    edgeY
+      .set(px, py - ((height / 2) / 700) * wh, 0)
+      .applyMatrix4(panel.matrixWorld)
+      .project(camera);
+    const w = viewport.clientWidth * (edge.x - center.x);
+    const h = Math.abs(edgeY.y - center.y) * viewport.clientHeight;
+    node.style.left = (1 + center.x) * 50 + "%";
+    node.style.top = (1 - center.y) * 50 + "%";
+    node.style.width = Math.max(80, w) + "px";
+    node.style.height = Math.max(50, h) + "px";
+    return { w, h };
+  }
   function align(button, viewport) {
     // Project the button from the glass, keeping a real focusable DOM target.
     const y = (0.5 - 565 / 700) * 2.65;
@@ -307,7 +406,7 @@ export function makeTerminal({
     boot.push = zoom = 0;
     last = "";
   }
-  return { root, frame, panel, approach, align, replay };
+  return { root, frame, panel, approach, align, placeRect, replay };
 }
 
 export function makeTokens({

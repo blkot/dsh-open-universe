@@ -2,3 +2,4 @@ node_modules/
 preview/
 *.tgz
 .DS_Store
+.pnpm-store/

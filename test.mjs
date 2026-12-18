@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load, report, extract } from "./src/data.js";
+import {
+  normalizeName,
+  accountText,
+  accountSuggestion,
+  MAX_NAME_LENGTH,
+} from "./src/name.js";
 const time = new Date(2026, 0, 1, 23).getTime();
 const context = { type: "request/context", seq: 0, data: { model: "A" } };
 const msg = {
@@ -72,6 +78,39 @@ test("跨页恢复上下文，分叉去重，报告失败的会话", async () =>
   assert.equal(all[0].model, "A");
 });
 
+test("忽略空白、子代理与 side 会话", async () => {
+  const seen = [];
+  const api = {
+    list: () => ({
+      ok: true,
+      value: {
+        items: [
+          { sessionId: "main" },
+          { sessionId: "blank", blank: true },
+          { sessionId: "subagent", origin: "subagent" },
+          { sessionId: "side", origin: "side" },
+          { sessionId: "rewind", origin: "rewind" },
+        ],
+      },
+    }),
+    async *follow({ address }) {
+      seen.push(address.sessionId);
+      yield { type: "snapshot", cursor: 0, records: [], hasMore: false };
+    },
+    page() {
+      throw Error("unexpected page");
+    },
+  };
+  const { all, failed } = await load(
+    api,
+    new AbortController().signal,
+    () => {},
+  );
+  assert.deepEqual(seen, ["main", "rewind"]);
+  assert.equal(failed, 0);
+  assert.deepEqual(all, []);
+});
+
 test("原生插件与预构建客户端使用同一包名", async () => {
   const { readFileSync } = await import("node:fs");
   const { runInNewContext } = await import("node:vm");
@@ -93,7 +132,93 @@ test("原生插件与预构建客户端使用同一包名", async () => {
     },
   });
   assert.equal(loaded.id, pkg.name);
-  assert.equal(loaded.factory(() => ({})).name, pkg.name);
+  for (const name of [
+    "@deepseek-ai/dsh-client-ui-sidebar-right",
+    "@deepseek-ai/dsh-client-ui-sidebar",
+    "@deepseek-ai/dsh-client-ui-layout",
+    "@deepseek-ai/dsh-api-remotes",
+  ])
+    assert.ok(pkg.dsh.client.inject.includes(name), name);
+
+  const plugin = loaded.factory(() => ({}));
+  assert.equal(plugin.name, pkg.name);
+  const injected = [],
+    registered = [];
+  plugin.apply({
+    effect(fn) {
+      fn();
+      return () => {};
+    },
+    sidebarRightTabs: {
+      register(definition) {
+        registered.push(["sidebarRightTabs", definition.kind, definition.id]);
+        return () => {};
+      },
+    },
+    slots: {
+      inject(name, fn) {
+        injected.push(name);
+        return fn();
+      },
+      register(options) {
+        registered.push([
+          options.name,
+          options.key ?? options.id,
+          options.order,
+        ]);
+        return () => {};
+      },
+    },
+  });
+  assert.deepEqual(injected, [
+    "sidebar.right.pane.tab",
+    "main",
+    "sidebar.panellist",
+  ]);
+  assert.ok(
+    registered.some(
+      ([name, value]) =>
+        name === "sidebarRightTabs" && value === "open-universe",
+    ),
+  );
+  assert.ok(
+    registered.some(
+      ([name, value]) =>
+        name === "sidebar.right.pane.tab" && value === pkg.name,
+    ),
+  );
+  assert.ok(
+    registered.some(
+      ([name, value]) => name === "main" && value === "open-universe",
+    ),
+  );
+  assert.ok(
+    registered.some(
+      ([name, value, order]) =>
+        name === "sidebar.panellist" &&
+        value === "open-universe" &&
+        order === 20,
+    ),
+  );
+});
+
+test("用户名支持中英文，空白与 admin 回落为隐藏默认值", () => {
+  assert.equal(normalizeName(""), "");
+  assert.equal(normalizeName("   "), "");
+  assert.equal(normalizeName("admin"), "");
+  assert.equal(normalizeName("  ADMIN  "), "");
+  assert.equal(normalizeName("小明"), "小明");
+  assert.equal(normalizeName("  Alice   Wang "), "Alice Wang");
+  assert.equal(normalizeName("a".repeat(MAX_NAME_LENGTH + 8)).length, MAX_NAME_LENGTH);
+});
+
+test("DSH 账号信息只提取显示名与 ID", () => {
+  assert.equal(accountText(null), "");
+  assert.equal(accountSuggestion(null), "");
+  assert.equal(accountText({ name: "小明", id: "10086" }), "小明 · ID 10086");
+  assert.equal(accountSuggestion({ name: "小明", id: "10086" }), "小明");
+  assert.equal(accountText({ name: null, id: "10086" }), "ID 10086");
+  assert.equal(accountSuggestion({ name: null, id: "10086" }), "10086");
 });
 
 import { stableReleases } from "./scripts/publish-index.mjs";

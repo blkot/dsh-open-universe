@@ -3,6 +3,12 @@ import { makeRanking } from "./space/ranking.js";
 import * as T from "three";
 import { mount as flat } from "./fallback.js";
 import { report } from "./data.js";
+import {
+  normalizeName,
+  accountText,
+  accountSuggestion,
+  openNameDialog,
+} from "./name.js";
 import { poster, fmt } from "./art.js";
 import { makeSystem } from "./space/system.js";
 import {
@@ -52,13 +58,32 @@ function save(image, label) {
   link.click();
 }
 
-export function mount(host, fetchData) {
+export function mount(host, fetchData, fetchAccount) {
   loadBrand();
   const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let teardown = () => {},
     cached,
-    disposed = false;
+    disposed = false,
+    chosenName = "",
+    nameKnown = false,
+    accountInfo = null;
+  let resolveName;
+  const nameReady = new Promise((resolve) => {
+    resolveName = resolve;
+  });
+  const accountPromise = Promise.resolve()
+    .then(() => (fetchAccount ? fetchAccount() : null))
+    .catch(() => null);
+  accountPromise.then((info) => {
+    if (!disposed) accountInfo = info;
+  });
+  function finishName(value) {
+    if (nameKnown) return;
+    chosenName = normalizeName(value);
+    nameKnown = true;
+    resolveName(chosenName);
+  }
   function boot() {
     teardown();
     const load = (signal, progress) =>
@@ -67,8 +92,34 @@ export function mount(host, fetchData) {
         if (!signal.aborted && data.all.length && !data.failed) cached = data;
         return data;
       });
+    const startFallback = () => {
+      if (!nameKnown) {
+        const screen = document.createElement("main");
+        screen.style.cssText =
+          "position:absolute;inset:0;background:#061226;color:#fff;container-type:size";
+        shadow.replaceChildren(screen);
+        teardown = openNameDialog(screen, {
+          current: "",
+          account: accountInfo,
+          accountPromise,
+          initial: true,
+          onSave: (name) => {
+            finishName(name);
+            boot();
+          },
+        });
+        return;
+      }
+      teardown = flat(host, load, chosenName, {
+        account: accountInfo,
+        accountPromise,
+        onChange: (name) => {
+          chosenName = name;
+        },
+      });
+    };
     if (motion.matches) {
-      teardown = flat(host, load);
+      startFallback();
       return;
     }
     const canvas = document.createElement("canvas");
@@ -77,12 +128,13 @@ export function mount(host, fetchData) {
       alpha: false,
     });
     if (!context) {
-      teardown = flat(host, load);
+      startFallback();
       return;
     }
     shadow.innerHTML = `<style>${css}${scanlines}</style><main tabindex="0">
-   <header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header>
+   <header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="user" hidden title="修改用户名" aria-label="修改用户名">✎</button><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header>
    <button id="enter" hidden aria-label="Enter your universe">ENTER YOUR UNIVERSE</button>
+   <input id="login-input" hidden type="text" maxlength="20" aria-label="用户名" autocomplete="off" autocapitalize="off" spellcheck="false">
    <small id="warning"></small><div id="tags"></div><div id="map"></div>
    <section id="caption"><b></b><h1></h1><p></p><select id="dates" aria-label="活跃日" hidden></select>
    <div><button id="go" class="primary"></button><button id="back" hidden>返回全景</button></div></section>
@@ -91,7 +143,8 @@ export function mount(host, fetchData) {
     const $ = (q) => shadow.querySelector(q),
       viewport = $("main"),
       year = $("select"),
-      cap = $("#caption");
+      cap = $("#caption"),
+      login = $("#login-input");
     viewport.prepend(canvas);
     const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
     const controller = new AbortController(),
@@ -104,6 +157,12 @@ export function mount(host, fetchData) {
       report: null,
       failed: 0,
       font: false,
+      user: chosenName,
+      needName: !nameKnown,
+      nameDraft: "",
+      composing: false,
+      account: accountText(accountInfo),
+      accountSuggest: accountSuggestion(accountInfo),
     };
     let rig;
     let stage,
@@ -112,10 +171,77 @@ export function mount(host, fetchData) {
       visible = true,
       raf = 0,
       last = 0;
+    function submitInitial(value) {
+      if (!status.needName) return;
+      const name = normalizeName(value);
+      status.user = name;
+      status.needName = false;
+      status.age = status.push = status.compile = 0;
+      login.hidden = true;
+      login.blur();
+      rig?.terminal.replay();
+      finishName(name);
+    }
+    let composingBase = "";
+    login.addEventListener("input", () => {
+      login.dataset.touched = "1";
+      if (!status.composing) status.nameDraft = login.value;
+    });
+    login.addEventListener("compositionstart", () => {
+      status.composing = true;
+      composingBase = login.value;
+    });
+    login.addEventListener("compositionupdate", (event) => {
+      status.nameDraft = composingBase + (event.data || "");
+    });
+    login.addEventListener("compositionend", () => {
+      status.composing = false;
+      status.nameDraft = login.value;
+    });
+    login.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing && !status.composing) {
+        event.preventDefault();
+        submitInitial(login.value);
+      }
+    });
+    canvas.addEventListener("pointerdown", () => {
+      if (status.needName)
+        requestAnimationFrame(() => login.focus({ preventScroll: true }));
+    });
+    if (status.needName) {
+      login.hidden = false;
+      requestAnimationFrame(() => login.focus({ preventScroll: true }));
+    }
+    let appliedAccount = null;
+    function applyAccount(info) {
+      if (signal.aborted || !info || appliedAccount === info) return;
+      appliedAccount = info;
+      status.account = accountText(info);
+      status.accountSuggest = accountSuggestion(info);
+      if (
+        status.needName &&
+        !login.dataset.touched &&
+        !login.value &&
+        status.accountSuggest
+      ) {
+        login.value = status.accountSuggest;
+        status.nameDraft = status.accountSuggest;
+      }
+    }
+    if (accountInfo) applyAccount(accountInfo);
+    accountPromise.then((info) => {
+      if (!signal.aborted) applyAccount(info);
+    });
+    function placeLogin() {
+      if (!status.needName || login.hidden || !rig) return;
+      const box = rig.terminal.placeRect(login, viewport, 236, 258, 660, 72);
+      login.style.fontSize =
+        Math.max(12, Math.min(26, box.h * 0.42)) + "px";
+    }
     const fallback = () => {
       if (disposed || signal.aborted) return;
       teardown();
-      teardown = flat(host, load);
+      startFallback();
     };
     canvas.addEventListener("webglcontextlost", fallback, { signal });
     function draw(now) {
@@ -153,6 +279,8 @@ export function mount(host, fetchData) {
     resize();
     function showMessage(title, msg, action) {
       status.error = rows ? "no usage for this year" : "session read failed";
+      login.hidden = true;
+      $("#user").hidden = true;
       cap.hidden = false;
       cap.querySelector("b").textContent = "DSH  /  UNIVERSE";
       $("h1").textContent = title;
@@ -163,6 +291,7 @@ export function mount(host, fetchData) {
       $("#back").hidden = $("#dates").hidden = true;
     }
     function changeYear() {
+      login.hidden = true;
       if (stage !== loading) {
         stage?.dispose();
         status.age = status.push = 0;
@@ -195,6 +324,12 @@ export function mount(host, fetchData) {
         report: stats,
         images,
         $,
+        accountInfo,
+        accountPromise,
+        setUser: (name) => {
+          chosenName = name;
+          status.user = name;
+        },
       });
       resize();
       resume();
@@ -218,18 +353,24 @@ export function mount(host, fetchData) {
         const { camera, terminal, scene, common } = rig;
         camera.updateProjectionMatrix();
         common.sky.visible = false;
-        terminal.approach(dt);
-        terminal.frame(status.age, dt, still);
+        if (!status.needName) terminal.approach(dt);
+        terminal.frame(
+          status.needName ? performance.now() / 1000 : status.age,
+          dt,
+          still,
+        );
         renderer.setClearColor(0x02050f);
         renderer.render(scene, camera);
+        placeLogin();
       },
       dispose() {
         release(rig.scene, renderer);
       },
     };
     async function init() {
+      let data, art;
       try {
-        const [data, art] = await Promise.all([
+        [data, art] = await Promise.all([
           load(signal, (i, n) => {
             if (!signal.aborted) {
               status.seen = i;
@@ -242,9 +383,17 @@ export function mount(host, fetchData) {
           loadArt(),
           typeReady,
         ]);
+      } catch (e) {
         if (signal.aborted) return;
+        await nameReady;
+        if (!signal.aborted)
+          showMessage("未能载入年度宇宙", "请检查会话连接后重试。", boot);
+        return;
+      }
+      await nameReady;
+      if (signal.aborted) return;
+      try {
         if (data.failed && !data.all.length) throw Error("No readable history");
-
         status.failed = data.failed;
         status.count ??= status.seen;
         images = art;
@@ -261,8 +410,14 @@ export function mount(host, fetchData) {
         year.disabled = false;
         year.onchange = changeYear;
       } catch (e) {
-        if (!signal.aborted)
-          showMessage("未能载入年度宇宙", "请检查会话连接后重试。", boot);
+        if (!signal.aborted) {
+          console.error("Universe history preparation failed", e);
+          showMessage(
+            "未能载入年度宇宙",
+            "请检查会话连接后重试。",
+            boot,
+          );
+        }
         return;
       }
       try {
@@ -302,6 +457,7 @@ export function mount(host, fetchData) {
     disposed = true;
     motion.removeEventListener("change", boot);
     teardown();
+    resolveName("");
   };
 }
 
@@ -321,9 +477,13 @@ function createStage({
   report: s,
   images,
   $,
+  accountInfo,
+  accountPromise,
+  setUser,
 }) {
   const { scene, camera, common, terminal, boot } = rig,
     { sky, smooth } = common;
+  let user = boot.user || "";
   const pointer = new T.Vector2(),
     cursor = new T.Vector2(),
     follow = new T.Vector2(),
@@ -393,12 +553,40 @@ function createStage({
     details,
     images,
     save,
+    user,
   };
   const models = makeSystem(ctx),
     tokens = makeTokens(ctx),
     year = makeYear(ctx);
   const pack = makePack(ctx),
     systems = [models, tokens, year];
+  const userButton = $("#user");
+  function syncUserButton() {
+    userButton.title = user ? "修改用户名（当前：" + user + "）" : "修改用户名";
+    userButton.setAttribute("aria-label", userButton.title);
+  }
+  function renameUser() {
+    openNameDialog(viewport, {
+      current: user,
+      account: accountInfo,
+      accountPromise,
+      onSave: (name) => {
+        user = name;
+        boot.user = name;
+        setUser?.(name);
+        pack.setUser(name);
+        cardImage = null;
+        syncUserButton();
+        if (mode === "poster") go("poster");
+        else if (mode === "map" || mode === "return")
+          cap.querySelector("b").textContent =
+            "UNIVERSE  /  " + s.year + (user ? "  /  " + user : "");
+      },
+    });
+  }
+  userButton.hidden = false;
+  userButton.onclick = renameUser;
+  syncUserButton();
   const atlasViews = makeAtlas(scene, systems);
   const flight = makeFlight(camera, systems),
     portal = makePortal(renderer, terminal, scene, smooth);
@@ -515,7 +703,7 @@ function createStage({
     } else if (atlas) {
       const end = mode === "return";
       describe(
-        "UNIVERSE  /  " + s.year,
+        "UNIVERSE  /  " + s.year + (user ? "  /  " + user : ""),
         end ? "还有最后一站" : "三座星系，一年航程",
         end
           ? "观测台 · 三张年度卡"
@@ -550,7 +738,7 @@ function createStage({
       describe("MEASURE", "用量星图", "", "年度轨道 →", () => go("year"));
     } else if (mode === "poster") {
       overlay.hidden = false;
-      cardImage ??= poster(s);
+      cardImage ??= poster(s, user);
       overlay.append(cardImage);
       describe(
         "DSH  /  " + s.year,
@@ -755,7 +943,7 @@ function createStage({
         "onpointerleave",
       ])
         canvas[key] = null;
-      for (const id of ["#go", "#back", "#reset", "#enter"])
+      for (const id of ["#go", "#back", "#reset", "#enter", "#user"])
         $(id).onclick = null;
       $("#dates").onchange = null;
       release(scene, renderer);

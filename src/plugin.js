@@ -1,6 +1,7 @@
 import { mount } from "./story.js";
 import { load } from "./data.js";
 const id = "dsh-open-universe";
+const panel = "open-universe";
 window.__ModuleLoader__.load({
   id,
   factory(require) {
@@ -31,12 +32,45 @@ window.__ModuleLoader__.load({
       name: id,
       inject: ["sidebarRightTabs", "slots", "remote", "remote.session"],
       apply(ctx) {
+        async function fetchAccount() {
+          let account = ctx.remote && ctx.remote.account;
+          for (let i = 0; !account && i < 20; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            account = ctx.remote && ctx.remote.account;
+          }
+          if (!account || typeof account.getProfile !== "function") return null;
+          try {
+            const result = await account.getProfile({
+              version: "0.1.3",
+              locale:
+                typeof navigator !== "undefined"
+                  ? navigator.language || "zh-CN"
+                  : "zh-CN",
+              timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
+            });
+            if (
+              !result ||
+              !result.ok ||
+              !result.value ||
+              result.value.status !== "ready"
+            )
+              return null;
+            const profile = result.value.value || {};
+            if (!profile.id && !profile.name) return null;
+            return { id: profile.id ?? null, name: profile.name ?? null };
+          } catch {
+            return null;
+          }
+        }
         function Body() {
           const ref = R.useRef(null);
           R.useEffect(
             () =>
-              mount(ref.current, (signal, progress) =>
-                load(ctx.remote.session, signal, progress),
+              mount(
+                ref.current,
+                (signal, progress) =>
+                  load(ctx.remote.session, signal, progress),
+                fetchAccount,
               ),
             [],
           );
@@ -50,11 +84,12 @@ window.__ModuleLoader__.load({
             },
           });
         }
+        // Retained for DSH versions that predate the global panel navigation.
         ctx.effect(
           () =>
             ctx.sidebarRightTabs.register({
               id,
-              kind: "open-universe",
+              kind: panel,
               title: () => "年度宇宙",
               guide: [
                 {
@@ -77,6 +112,29 @@ window.__ModuleLoader__.load({
               ),
             ),
           "universe: tab",
+        );
+        // DSH 0.3 left-sidebar entry, above the workspace/session search region.
+        ctx.effect(
+          () =>
+            ctx.slots.inject("main", () =>
+              ctx.slots.register({ name: "main", key: panel }, Body),
+            ),
+          "universe: main panel",
+        );
+        ctx.effect(
+          () =>
+            ctx.slots.inject("sidebar.panellist", () =>
+              ctx.slots.register(
+                {
+                  name: "sidebar.panellist",
+                  id: panel,
+                  order: 20,
+                  label: () => "年度宇宙",
+                },
+                Planet,
+              ),
+            ),
+          "universe: sidebar entry",
         );
       },
     };

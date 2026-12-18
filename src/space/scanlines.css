@@ -4,14 +4,9 @@ header > b,
 header > button,
 select,
 nav,
-#tags > button,
-#map > span,
-#caption > :is(b, h1, p),
-#caption button,
-#hint > button,
 #collection,
 #warning,
-main > section[aria-live] > :is(h1, p, .metric, .detail, button:not(.pack)),
+main > section[aria-live] > :is(h1, p, .detail, button:not(.pack)),
 footer > :is(small, .actions) {
   mask-clip: no-clip;
   mask-image: repeating-linear-gradient(
@@ -43,4 +38,34 @@ header select:disabled {
   color: inherit;
   cursor: default;
   appearance: none;
+}
+
+/* Buttons with glow keep their shadows outside the box, so paint the scanlines
+   with a clipped overlay instead of a box-clipping mask-image. */
+#caption button,
+#hint > button {
+  position: relative;
+}
+#caption button::after,
+#hint > button::after,
+#tags > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 1px,
+    rgb(0 0 0 / 11%) 1px 3px,
+    transparent 3px 5px,
+    rgb(0 0 0 / 11%) 5px 6px,
+    transparent 6px 7px
+  );
+}
+main:not([data-scene]) #caption button::after,
+main[data-scene="intro"] #caption button::after,
+main:not([data-scene]) #hint > button::after,
+main[data-scene="intro"] #hint > button::after {
+  content: none;
 }

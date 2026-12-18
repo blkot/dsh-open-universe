@@ -82,11 +82,12 @@ select:focus-visible {
 select {
   padding: 6px 10px;
 }
-#reset {
+#reset,
+#user {
   padding: 0;
   width: 34px;
   height: 34px;
-  font-size: 20px;
+  font-size: 18px;
 }
 #warning {
   top: 60px;
@@ -424,12 +425,25 @@ main[data-crt] #caption p {
 }
 main[data-crt] #caption h1 {
   font-weight: 850;
-  color: #f4faff;
-  text-shadow:
-    0 2px 4px #030815,
-    0 0 0.17em #bdeaff99,
-    0 0 0.48em #7dbfff77,
-    0 0 1.05em #5ca6ff55;
+  color: transparent;
+  text-shadow: none;
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      #0000 0 1px,
+      #0000001c 1px 3px,
+      #0000 3px 5px,
+      #0000001c 5px 6px,
+      #0000 6px 7px
+    ),
+    linear-gradient(#f4faff, #f4faff);
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter:
+    drop-shadow(0 2px 4px #030815)
+    drop-shadow(0 0 0.17em #bdeaff99)
+    drop-shadow(0 0 0.48em #7dbfff77)
+    drop-shadow(0 0 1.05em #5ca6ff55);
 }
 main[data-crt] #tags button {
   border-radius: 9px;
@@ -796,12 +810,25 @@ main[data-scene="tokens"] h1 {
   position: absolute;
   transform: translateX(-50%);
   font: 600 clamp(11px, 2.8cqw, 15px)/1.35 system-ui;
-  color: #d7deef;
+  color: transparent;
+  text-shadow: none;
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      #0000 0 1px,
+      #0000001c 1px 3px,
+      #0000 3px 5px,
+      #0000001c 5px 6px,
+      #0000 6px 7px
+    ),
+    linear-gradient(#d7deef, #d7deef);
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter:
+    drop-shadow(0 1px 4px #010412)
+    drop-shadow(0 0 12px #89baff77);
   letter-spacing: 0.075em;
   white-space: nowrap;
-  text-shadow:
-    0 1px 4px #010412,
-    0 0 12px #89baff77;
   user-select: none;
 }
 main:is([data-scene="map"], [data-scene="return"]) > canvas:first-child {
@@ -831,6 +858,19 @@ main[data-scene="poster"] #overlay {
   border: none;
   border-radius: 0;
   opacity: 0;
+}
+#login-input {
+  position: absolute;
+  z-index: 7;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
 }
 main:is([data-scene="boot"], [data-scene="intro"]) > canvas:first-child {
   cursor: default;

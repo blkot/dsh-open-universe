@@ -2,9 +2,11 @@ import { sky, art, fmt, analogies, poster } from "./art.js";
 import { report } from "./data.js";
 import scanlines from "./space/scanlines.css";
 import css from "./style.css";
-export function mount(host, fetchData) {
+import { openNameDialog } from "./name.js";
+export function mount(host, fetchData, user = "", options = {}) {
+  let currentUser = user;
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${css}${scanlines}</style><main><canvas class="sky"></canvas><header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select></header><section aria-live="polite"></section><footer><small></small><nav></nav><div class="actions"><button id="back" aria-label="上一步">←</button><button id="next"></button></div></footer></main>`;
+  root.innerHTML = `<style>${css}${scanlines}</style><main><canvas class="sky"></canvas><header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="user" title="修改用户名" aria-label="修改用户名">✎</button></header><section aria-live="polite"></section><footer><small></small><nav></nav><div class="actions"><button id="back" aria-label="上一步">←</button><button id="next"></button></div></footer></main>`;
   const $ = (q) => root.querySelector(q),
     year = $("select"),
     section = $("section"),
@@ -20,6 +22,27 @@ export function mount(host, fetchData) {
       syncControls();
     }
   };
+  const userButton = $("#user");
+  function syncUserButton() {
+    userButton.title = currentUser
+      ? "修改用户名（当前：" + currentUser + "）"
+      : "修改用户名";
+    userButton.setAttribute("aria-label", userButton.title);
+  }
+  userButton.onclick = () => {
+    openNameDialog(view, {
+      current: currentUser,
+      account: options.account,
+      accountPromise: options.accountPromise,
+      onSave: (name) => {
+        currentUser = name;
+        options.onChange?.(name);
+        syncUserButton();
+        render();
+      },
+    });
+  };
+  syncUserButton();
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let controller,
     step = 0,
@@ -97,7 +120,7 @@ export function mount(host, fetchData) {
   function render() {
     const a = analogies(s.total)[variant];
     const titles = [
-      "你的年度宇宙",
+      currentUser ? currentUser + " 的年度宇宙" : "你的年度宇宙",
       "你的主星",
       "如果把 Token 换算成…",
       "你的时间轨迹",
@@ -111,8 +134,10 @@ export function mount(host, fetchData) {
       a[2],
       "一天中，" + s.hour + " 点的用量记录最多",
       "根据模型偏好、活跃时段和频率生成",
-      "点击卡片，揭晓你的航行记录",
-      "保存图片，分享这一年的旅程",
+      (currentUser ? "✦ " + currentUser + " · " : "") +
+        "点击卡片，揭晓你的航行记录",
+      (currentUser ? "✦ " + currentUser + " · " : "") +
+        "保存图片，分享这一年的旅程",
     ];
     page(titles[step], subs[step]);
     const append = (tag, txt, cls = "") => {
@@ -142,6 +167,12 @@ export function mount(host, fetchData) {
           "</i><div><strong>" +
           ["模型偏好", "活跃时段", "航行足迹"][i] +
           "</strong><span>点击翻开</span></div>";
+        if (currentUser) {
+          const mark = document.createElement("em");
+          mark.className = "owner";
+          mark.textContent = currentUser;
+          el.querySelector("div").append(mark);
+        }
       }
     };
     if (step <= 3) {
@@ -207,7 +238,7 @@ export function mount(host, fetchData) {
       append("div", "", "cards");
       flip();
     } else {
-      const img = poster(s);
+      const img = poster(s, currentUser);
       img.className = "poster";
       section.append(img);
       button("重新启程 ↻", () => go(0), section);

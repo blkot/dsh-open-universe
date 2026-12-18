@@ -68,7 +68,7 @@ export async function load(api, signal, progress) {
   const res = await api.list({}, signal);
   if (!res.ok) throw res.error;
   const list = res.value.items.filter(
-    (x) => !x.blank && x.origin !== "subagent",
+    (x) => !x.blank && x.origin !== "subagent" && x.origin !== "side",
   );
   const all = [];
   let failed = 0,

@@ -139,7 +139,7 @@ function wordmark() {
 }
 export function makeTitle() {
   const logo = wordmark();
-  return (c, year, hot, ready, archive = false) => {
+  return (c, year, hot, ready, archive = false, user = "") => {
     c.save();
     c.fillStyle = "#080e15";
     c.fillRect(0, 0, 1024, 700);
@@ -211,7 +211,12 @@ export function makeTitle() {
       c.restore();
       c.font = "49px DshVT,monospace";
       c.fillStyle = "#e7ef82";
-      c.fillText("YOUR YEAR IN TOKENS", 518, 505, 620);
+      c.fillText(
+        user ? user + "  /  YEAR IN TOKENS" : "YOUR YEAR IN TOKENS",
+        518,
+        505,
+        760,
+      );
     }
     c.shadowBlur = 0;
     if (ready) {
