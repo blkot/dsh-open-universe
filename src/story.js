@@ -138,7 +138,7 @@ export function mount(host, fetchData, fetchAccount) {
       return;
     }
     shadow.innerHTML = `<style>${css}${scanlines}</style><main tabindex="0">
-   <header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header><div id="hops" role="group" aria-label="切换星系" hidden></div>
+   <header><b>✦　DSH UNIVERSE</b><select hidden aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header><div id="hops" role="group" aria-label="切换星系" hidden></div>
    <button id="enter" hidden aria-label="Enter your universe">ENTER YOUR UNIVERSE</button>
    <button id="edit-user" hidden aria-label="修改用户名">修改</button>
    <input id="login-input" hidden type="text" maxlength="20" aria-label="用户名" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -656,7 +656,7 @@ function createStage({
     if (!portalTime) portalAmount = portalTo;
     transition = mode === "terminal" && name === "pack" ? "emerge" : null;
     if (will && was) {
-      flight.fly(1.52, mode === "map" || name === "return" ? 9 : 20);
+      flight.fly(1.52);
     } else flight.fly(0);
     travelUntil =
       clock +
@@ -765,6 +765,7 @@ function createStage({
     tags.hidden = true;
     map.hidden = !atlas;
     cap.hidden = $("#dates").hidden = overlay.hidden = true;
+    cap.querySelector(".layouts")?.remove();
     overlay.replaceChildren();
     $("#reset").onclick = () => go(mode);
     if (mode === "intro" || mode === "terminal") {
@@ -821,6 +822,7 @@ function createStage({
     } else if (mode === "poster") {
       overlay.hidden = false;
       cardImage = poster(s, user, pack.prints, overlay);
+      $("#go").parentElement.append(overlay.querySelector(".layouts"));
       describe(
         "DSH  /  " + s.year,
         "年度星图",
@@ -868,12 +870,7 @@ function createStage({
       if (space) world?.tick(clock);
       if (space) {
         if (world) world.frame(clock, dt, parallax);
-        else {
-          models.preview(clock);
-          tokens.preview(clock);
-          year.preview(clock);
-          flight.atlas(parallax);
-        }
+        else flight.atlas(parallax);
         flight.steer(world, dt);
       }
       view = flight.view;
@@ -898,7 +895,6 @@ function createStage({
       camera.position.set(0, 0, 8);
       camera.lookAt(0, 0, 0);
     }
-    const overview = !world;
     systems.forEach((w, i) => {
       const near =
         w === world &&
@@ -909,7 +905,8 @@ function createStage({
         world === tokens && w !== tokens
           ? 1 - smooth(flight.progress / 0.65)
           : 1;
-      atlasViews[i](space || crossing, near, overview, clock, opacity);
+      atlasViews[i](space || crossing, near, clock, opacity);
+      if (w !== world && w.root.visible) w.preview(clock, dt);
     });
     sky.position.copy(view.position);
     deepSky(view, canvas.height, space || crossing);

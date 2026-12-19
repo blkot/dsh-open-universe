@@ -1,4 +1,4 @@
-import { makeTitle, phosphor, titleEditBox } from "./title.js";
+import { drawGlass, makeTitle, phosphor, titleEditBox } from "./title.js";
 import { makeSun } from "./sun.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -150,17 +150,16 @@ export function makeTerminal({
       last = loginKey;
       c.shadowBlur = 0;
       c.textAlign = "left";
-      c.fillStyle = "#10151c";
-      c.fillRect(0, 0, 1024, 700);
+      drawGlass(c);
       c.font = "42px DshVT, monospace";
-      c.fillStyle = "#8adbad";
+      c.fillStyle = "#d3e77e";
       c.fillText("DSH/UNIX   ::   OBSERVATORY", 72, 92, 880);
-      c.fillStyle = "#579573";
+      c.fillStyle = "#879553";
       c.fillText("--------------------------------------", 72, 144, 880);
       c.fillStyle = "#dae0ea";
       c.font = "54px DshVT, monospace";
       c.fillText("login:", 72, 306, 150);
-      c.fillStyle = "#e9f7e2";
+      c.fillStyle = "#e1ef9e";
       c.fillText(shown, 244, 306, 660);
       const typedW = Math.min(c.measureText(shown).width, 660);
       if (cursorOn) c.fillRect(244 + typedW + 7, 264, 24, 46);
@@ -239,8 +238,7 @@ export function makeTerminal({
       print("$ _", 410);
     } else {
       c.shadowBlur = 0;
-      c.fillStyle = "#10151c";
-      c.fillRect(0, 0, 1024, 700);
+      drawGlass(c);
       const lime = "#d3e77e",
         white = "#dae0ea",
         grey = "#8a95a4",
@@ -492,9 +490,7 @@ export function makeTokens({
     look = V();
   const visited = new Set();
   function focus(i) {
-    if (i < 0) visited.clear();
-    else if (visited.has(i)) return;
-    else visited.add(i);
+    if (i >= 0) visited.add(i);
     target = i;
     start = time;
     prev.copy(camera.position);
@@ -509,7 +505,7 @@ export function makeTokens({
         : item.detail,
       visited.size === items.length
         ? "用量星图 →"
-        : i < 0
+        : !visited.size
           ? "飞入 →"
           : "下一站 →",
       next,
@@ -554,7 +550,6 @@ export function makeTokens({
       );
     const f = smooth((t - start) / 1.25);
     camera.position.lerpVectors(prev, dest, f);
-    camera.position.y += Math.sin(f * Math.PI) * 5.8;
     look.lerpVectors(prevLook, center, f);
     camera.lookAt(look);
     shift(camera, viewport, -0.24, far ? -0.18 : -0.055);
@@ -576,6 +571,7 @@ export function makeTokens({
     frame,
     enter(t) {
       time = t;
+      visited.clear();
       camera.position.set(-7, 12, 27);
       look.set(0, 0, 0);
       focus(-1);
@@ -824,7 +820,13 @@ export function makeYear({
 
 // Lightweight atlas counterparts share the detailed bodies' orbital positions.
 export function makeAtlas(scene, systems) {
-  const geometry = new T.IcosahedronGeometry(1, LOW_POLY ? 1 : 5);
+  // Keep the same scene graph throughout portal crossings and interrupted flights.
+  if (!LOW_POLY) {
+    return systems.map(({ root }) => (visible, _detail, _t, opacity = 1) => {
+      root.visible = visible && opacity > 0;
+    });
+  }
+  const geometry = new T.IcosahedronGeometry(1, 1);
   const palette = [
     [0xffdf99, 0xb8ef93, 0x74dcd9, 0xb0ffcc],
     [0x467aff, 0xff994a, 0xff84ae, 0x82ddff, 0xeb66c7],
@@ -848,8 +850,7 @@ export function makeAtlas(scene, systems) {
     const paths = moons.map(() => orbit(proxy, 1, 0xb5c6dc, 0.32));
     const proxyBodies = [sun, ...moons];
     for (const body of proxyBodies) body.material.transparent = true;
-    return (visible, detail, overview, t, opacity = 1) => {
-      const detailed = detail || (!LOW_POLY && overview);
+    return (visible, detailed, t, opacity = 1) => {
       root.visible = visible && detailed;
       proxy.visible = visible && !detailed && opacity > 0;
       if (!proxy.visible) return;
@@ -860,13 +861,7 @@ export function makeAtlas(scene, systems) {
       sun.rotation.y = t * 0.24;
       moons.forEach((moon, j) => {
         const p = moon.position.copy(satellites[j].position);
-        if (i === 0) {
-          const radii = [5.5, 4, 7.3],
-            base = [0.55, 3.43, 5.15],
-            rate = [0.68, -0.53, 0.43],
-            a = base[j] + t * 0.033 * rate[j];
-          p.set(Math.cos(a) * radii[j], 0, Math.sin(a) * radii[j]);
-        } else if (i === 2) {
+        if (i === 2) {
           p.set(Math.sin(t * 0.36) * 3.36, 0.14, Math.cos(t * 0.36) * 3.36);
         }
         paths[j].scale.setScalar(Math.hypot(p.x, p.z));

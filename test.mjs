@@ -340,12 +340,12 @@ test("retargeting a flight preserves momentum and leaves each system in place", 
   flight.atlas(new Vector2());
   flight.steer(null, 1 / 60);
   camera.position.set(0, 9, 22);
-  flight.fly(1.52, 9);
+  flight.fly(1.52);
   for (let i = 0; i < 24; i++) flight.steer(systems[0], 1 / 60);
   const prev = flight.view.position.clone();
   flight.steer(systems[0], 1 / 60);
   const here = flight.view.position.clone();
-  flight.fly(1.52, 20);
+  flight.fly(1.52);
   flight.steer(systems[1], 1 / 60);
   const next = flight.view.position.clone();
   assert.ok(next.sub(here).distanceTo(here.clone().sub(prev)) < 0.3);
@@ -555,5 +555,48 @@ test("年度排列符合固定盐 SHA-256 规则，包括跳过有偏字节", ()
         ],
       );
     }
+  }
+});
+
+import { makeAtlas } from "./src/space/worlds.js";
+
+test("full-detail flights never substitute atlas spheres, even on retarget", () => {
+  const scene = new Group();
+  const systems = [0, 1, 2].map(() => ({ root: new Group(), satellites: [] }));
+  const views = makeAtlas(scene, systems);
+  assert.equal(scene.children.length, 0);
+  for (const target of [-1, 0, 2, 1, -1]) {
+    for (const progress of [0, 0.1, 0.38, 0.4, 1]) {
+      views.forEach((show, i) => {
+        const hidden = target === 1 && i !== target && progress >= 0.65;
+        show(true, i === target && progress > 0.38, progress, hidden ? 0 : 1);
+        assert.equal(systems[i].root.visible, !hidden);
+      });
+    }
+  }
+});
+
+import { modelBelt, modelOrbits } from "./src/space/shared.js";
+
+test("model rings and satellites clear adjacent orbits even at conjunction", () => {
+  const [first, second, third] = modelOrbits;
+  // Satellite panels extend to 1.67, outer ring dust to 1.702 local units.
+  assert.ok(second - 0.71 * 1.67 > 1.34);
+  assert.ok(first - second > (0.95 + 0.71) * 1.67);
+  assert.ok(third - first > 0.95 * 1.67 + 0.85 * 1.702);
+  assert.ok(third + 0.85 * 1.702 < modelBelt - 1.32);
+});
+
+test("a level flight to a subsystem does not climb mid-flight", () => {
+  const camera = new PerspectiveCamera(38, 1.6, 0.035, 400);
+  const system = { root: new Group() };
+  const flight = makeFlight(camera, [system]);
+  camera.position.set(0, 8, 80);
+  flight.steer(null, 1 / 60);
+  camera.position.z = 20;
+  flight.fly(1.52);
+  for (let i = 0; i < 100; i++) {
+    flight.steer(system, 1 / 60);
+    assert.equal(flight.view.position.y, 8);
   }
 });

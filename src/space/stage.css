@@ -926,15 +926,15 @@ main:is([data-scene="boot"], [data-scene="intro"]) > canvas:first-child {
 }
 #hops {
   position: absolute;
-  top: clamp(12px, 2.8cqh, 29px);
+  top: calc(clamp(12px, 2.8cqh, 29px) - 5px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
   display: flex;
 }
 #hops button {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -944,8 +944,8 @@ main:is([data-scene="boot"], [data-scene="intro"]) > canvas:first-child {
 }
 #hops button::before {
   content: "";
-  width: 8px;
-  height: 8px;
+  width: 12px;
+  height: 12px;
   border: 1px solid #abc2da;
   border-radius: 50%;
   transition:
@@ -963,7 +963,7 @@ main:is([data-scene="boot"], [data-scene="intro"]) > canvas:first-child {
 }
 @container (max-width:520px) {
   #hops {
-    top: 50px;
+    top: calc(clamp(12px, 2.8cqh, 29px) + 36px);
   }
 }
 main[data-crt] .board .scale-row {
@@ -1045,4 +1045,68 @@ main[data-scene="poster"] #overlay {
 .layouts button[aria-pressed="true"] {
   background: #c5d9ca;
   color: #101a21;
+}
+
+/* Keep the travel and card actions on one baseline, clear of the artwork. */
+@container (min-width:720px) {
+  main[data-scene] #caption,
+  main[data-scene] #hint {
+    left: calc(4% + 24px);
+    right: auto;
+    text-align: left;
+    justify-content: flex-start;
+  }
+  main[data-scene] #caption > div {
+    justify-content: flex-start;
+  }
+  main[data-crt]:not(:is([data-scene="ranking"], [data-scene="measure"]))
+    #caption {
+    left: 4%;
+    padding-bottom: 0;
+  }
+  main[data-scene]:not([data-debug]) #caption,
+  main[data-scene]:not([data-debug]) #hint {
+    bottom: clamp(58px, 8cqh, 82px);
+  }
+  #hops {
+    top: auto;
+    bottom: calc(clamp(58px, 8cqh, 82px) - 49px);
+    left: calc(4% + 12px);
+    transform: none;
+  }
+  main[data-debug] #hops {
+    top: 10px;
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #hint .primary {
+    order: -1;
+  }
+  main[data-scene="poster"] #overlay {
+    inset: 9% 4% 10% 42%;
+  }
+  main[data-scene="poster"] #caption {
+    max-width: 34%;
+  }
+  main[data-scene="poster"] #caption > div {
+    flex-wrap: wrap;
+  }
+  #caption .layouts {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+@container (max-width:719px) {
+  main[data-scene="poster"] #caption > div {
+    flex-wrap: wrap;
+  }
+  #caption .layouts {
+    order: -1;
+    flex-basis: 100%;
+  }
+  main[data-scene="poster"] #overlay {
+    bottom: max(32%, 220px);
+  }
 }

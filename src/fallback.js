@@ -7,7 +7,7 @@ import { openNameDialog } from "./name.js";
 export function mount(host, fetchData, user = "", options = {}) {
   let currentUser = user;
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${css}${scanlines}</style><main><canvas class="sky"></canvas><header><b>✦　DSH UNIVERSE</b><select aria-label="统计年度"></select></header><section aria-live="polite"></section><footer><small></small><nav></nav><div class="actions"><button id="edit" hidden title="修改用户名" aria-label="修改用户名">修改</button><button id="back" aria-label="上一步">←</button><button id="next"></button></div></footer></main>`;
+  root.innerHTML = `<style>${css}${scanlines}</style><main><canvas class="sky"></canvas><header><b>✦　DSH UNIVERSE</b><select hidden aria-label="统计年度"></select></header><section aria-live="polite"></section><footer><small></small><nav></nav><div class="actions"><button id="edit" hidden title="修改用户名" aria-label="修改用户名">修改</button><button id="back" aria-label="上一步">←</button><button id="next"></button></div></footer></main>`;
   const $ = (q) => root.querySelector(q),
     year = $("select"),
     section = $("section"),

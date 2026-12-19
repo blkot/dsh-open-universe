@@ -351,3 +351,19 @@ header b {
   max-height: 58vh;
   object-fit: contain;
 }
+.cards button.foil {
+  position: relative;
+}
+.cards button.foil::after {
+  content: "✦ FOIL";
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  border: 1px solid #ead5a3;
+  border-radius: 4px;
+  padding: 2px 6px;
+  color: #fae9be;
+  background: #101329;
+  font: bold 10px system-ui;
+  letter-spacing: 0.08em;
+}

@@ -27,7 +27,7 @@ These screenshots show the plugin running with sample data.
 | Boot sequence | Model system |
 | --- | --- |
 | ![CRT title screen](docs/screenshots/crt.jpg) | ![Model planets and personal rankings](docs/screenshots/models.jpg) |
-| Pick a year and sign your cards. Leave the prompt blank or enter `admin` for unsigned exports. | Fly up to a planet to see how much of your annual token usage went to that model. |
+| Enter a name to sign your cards. Leave the prompt blank or enter `admin` for unsigned exports. | Fly up to a planet to see how much of your annual token usage went to that model. |
 | **Usage system** | **Annual orbit** |
 | ![Four ways to picture token usage](docs/screenshots/usage.jpg) | ![Peak day highlighted on the orbit](docs/screenshots/year.jpg) |
 | If every token were a person, how many New York Cities would they fill? | Each column marks a day. Pick an active date or jump to your busiest day. |
@@ -36,6 +36,21 @@ These screenshots show the plugin running with sample data.
 | Use the three dots to explore in any order. View both boards and one active date to unlock the pack. | Click or drag to open. Save a single card, the collection, or a landscape or portrait PNG with your stats and all three cards. |
 
 **Three cards from a set of 24.** Model preferences, time of day and activity patterns each select one of eight cards. Your cards can change as the year unfolds. The reveal order stays the same as long as the year and earliest visible message timestamp stay the same. Any series can land the final foil slot.
+
+## Annual star chart
+
+Save your top model, token comparisons and active days alongside all three cards. The foil card takes center stage with a subtle prismatic finish. The nameplate shows the year and your optional signature. Select either image to see it at full size.
+
+<table>
+  <tr>
+    <td width="76%" align="center"><a href="docs/screenshots/annual-landscape.png"><img src="docs/screenshots/annual-landscape.png" alt="Annual star chart · Landscape" width="100%"></a></td>
+    <td width="24%" align="center"><a href="docs/screenshots/annual-portrait.png"><img src="docs/screenshots/annual-portrait.png" alt="Annual star chart · Portrait" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Landscape · 2400 × 1350</td>
+    <td align="center">Portrait · 1350 × 2400</td>
+  </tr>
+</table>
 
 ## Data and privacy
 

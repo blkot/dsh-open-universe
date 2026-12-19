@@ -302,57 +302,50 @@ gl_FragColor=vec4(color,1.);
           uniforms: {
             map: { value: map },
             foil: { value: report.cards[i].foil ? 1 : 0 },
-            tilt: { value: 0 },
-            t: { value: 0 },
           },
           vertexShader: `
-varying vec2 v;void main(){v=position.xy/vec2(2.2,3.3)+.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+varying vec2 v;
+varying vec3 eye;
+void main(){
+  v=position.xy/vec2(2.2,3.3)+.5;
+  vec4 pos=modelViewMatrix*vec4(position,1.);
+  // Eye vector in the card's own tangent frame, including collection fan rotation.
+  eye=-pos.xyz*mat3(modelViewMatrix);
+  gl_Position=projectionMatrix*pos;
+}`,
           fragmentShader: `
-varying vec2 v; uniform sampler2D map;uniform float foil,tilt,t;
+varying vec2 v; uniform sampler2D map;uniform float foil; varying vec3 eye;
 ${noiseGL}
 vec3 spectrum(float x){return .5+.5*cos(6.2831853*(x+vec3(0.,.33,.67)));}
 void main(){
 vec3 col=texture2D(map,v).rgb;
-float k=v.x*.7+v.y*.5+tilt*.74+.19*sin(.91*t);
-vec3 rainbow=.5+.5*cos(6.283*(k*1.35+vec3(0.,.33,.67)));
-float gloss=exp(-pow(abs(k-.52)*6.,2.));
-float speck=pow(hash(floor(v*vec2(270.,400.))),24.);
-col+=((.062+foil*.18)*gloss+foil*rainbow*(.11+.6*speck)*(.5+.5*sin(k*8.)))*smoothstep(.02,.45,v.y);
+vec3 view=normalize(eye);
+vec3 light=normalize(vec3(-.26,.36,1.));
+vec3 halfRay=normalize(view+light);
+float gloss=exp(-pow(abs(dot(halfRay.xy,vec2(.81,.59)))*15.,2.));
+float art=smoothstep(.14,.45,v.y);
+col+=vec3(.064)*gloss*art;
 if(foil>.5){
-  vec2 uv=vec2(v.x,v.y*1.5);
-  float a=.24+tilt*.22;
-  vec2 p=vec2(uv.x*cos(a)-uv.y*sin(a),uv.x*sin(a)+uv.y*cos(a))*8.8;
-  p+=vec2(sin(uv.y*13.+t*1.1),cos(uv.x*11.-t*.9))*.065;
-  vec2 id=floor(p),f=fract(p);
-  float upper=step(1.,f.x+f.y);
-  vec2 fid=id+vec2(upper*5.3,upper*2.1);
-  float r=hash(fid+vec2(3.7,9.1));
-  float hue=(uv.x*.46+uv.y*.6)+r*.34+tilt*.38+t*.028;
-  vec3 prism=spectrum(hue);
-  vec2 ef=min(f,1.-f);
-  float seam=1.-smoothstep(.006,.028,min(ef.x,ef.y));
-  float diag=1.-smoothstep(0.,.025,abs(f.x+f.y-1.)*.72);
-  float line=max(seam,diag*.5);
-  float node=pow(max(0.,1.-length(ef)*12.5),4.);
-  float facet=.5+.5*sin((f.x-f.y)*5.2+r*6.283+tilt*3.+t*.35);
-  float twinkle=pow(max(0.,sin(t*2.4+r*6.283+uv.y*7.)*.5+.5),8.);
-  float sweep=pow(max(0.,sin((uv.x+uv.y*.72)*4.2-t*.72+tilt*2.6)*.5+.5),4.);
-  float art=smoothstep(.16,.58,v.y);
-  vec2 e=min(v,1.-v);
-  float rim=1.-smoothstep(0.,.048,min(e.x,e.y*.67));
-  float lum=dot(col,vec3(.2126,.7152,.0722));
-  float quiet=1.-smoothstep(.62,.98,lum)*.5;
-  vec3 tint=mix(vec3(.88),prism*1.3+.12,.36);
-  col*=mix(vec3(1.),tint,art*(.10+.12*facet));
-  vec3 lineCol=mix(prism*1.26+.16,vec3(1.,.98,.94),.14+.42*node);
-  float lineGain=clamp((line*.38+node*.62)*art*(.56+.44*sweep),0.,.44);
-  col=mix(col,col*.68+lineCol*.74,lineGain);
-  col+=prism*facet*.035*art*sweep*quiet;
-  col+=vec3(1.,.98,.93)*node*(.25+.75*twinkle)*art*.42;
-  col+=prism*twinkle*.09*art;
-  col+=vec3(1.,.97,.9)*speck*art*.14;
-  col+=prism*speck*art*.18;
-  col+=spectrum(v.x*.7+v.y*.5+tilt*.8+t*.04)*rim*.22;
+  // Only local UVs define the embossed lattice and each triangle's micro-normal.
+  vec2 uv=v*vec2(1.,1.5);
+  const float a=.24;
+  vec2 p=mat2(cos(a),sin(a),-sin(a),cos(a))*uv*9.;
+  vec2 f=fract(p);
+  vec2 id=floor(p)+step(1.,f.x+f.y)*vec2(5.3,2.1);
+  float r=hash(id);
+  vec2 facets=vec2(r,hash(id+7.1))-.5;
+  vec3 normal=normalize(vec3(facets*.36,1.));
+  vec2 edge=min(f,1.-f);
+  float d=min(min(edge.x,edge.y),abs(f.x+f.y-1.)*.707);
+  float line=1.-smoothstep(.002,.012+max(fwidth(p.x),fwidth(p.y))*.55,d);
+  float spec=pow(max(dot(halfRay,normal),0.),94.);
+  float phase=dot(view.xy,vec2(1.68,1.36))+dot(facets,vec2(.38,.24));
+  vec3 prism=spectrum(phase+.28);
+  float speck=pow(hash(floor(uv*310.)),26.);
+  float rim=1.-smoothstep(.005,.034,min(min(v.x,1.-v.x),min(v.y,1.-v.y)*1.5));
+  float shine=(.026+.22*spec+.12*gloss)*(.55+.45*r);
+  col+=art*(prism*(shine+line*(.044+.24*spec)+speck*.32*spec)+vec3(.12*spec*gloss));
+  col+=prism*rim*.22;
 }
 gl_FragColor=vec4(col,1.);
 #include <colorspace_fragment>
@@ -690,9 +683,6 @@ gl_FragColor=vec4(col,1.);
         bag.rotation.z * (1 - settle),
       );
       m.rotation.set(0, 0, rotZ);
-      faces[i].material.uniforms.tilt.value =
-        deck.rotation.y * 2 - deck.rotation.x;
-      faces[i].material.uniforms.t.value = t;
     }
     if (state === "next" && k >= (current === 1 ? 0.52 : 0.24)) {
       current++;

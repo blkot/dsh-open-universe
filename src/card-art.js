@@ -77,12 +77,28 @@ export function drawPrint(report, user, image, i, c, w, h) {
   c.font = "bold 31px Arial";
   c.fillStyle = "white";
   c.fillText("✦  DSH  /  " + report.year, 58, 89);
-  c.textAlign = "right";
-  c.fillText(
-    report.cards[i].foil ? "✧  FOIL" : "0" + (i + 1) + "   /   03",
-    896,
-    89,
-  );
+  if (report.cards[i].foil) {
+    c.save();
+    const foil = c.createLinearGradient(705, 44, 907, 115);
+    ["#aff7ff", "#eee1ff", "#ffedab", "#adffde"].forEach((color, j) =>
+      foil.addColorStop(j / 3, color),
+    );
+    c.beginPath();
+    c.roundRect(708, 46, 197, 64, 13);
+    c.fillStyle = "#0e1028ef";
+    c.fill();
+    c.strokeStyle = foil;
+    c.lineWidth = 4;
+    c.stroke();
+    c.textAlign = "center";
+    c.font = "800 36px DshOrbitron, sans-serif";
+    c.fillStyle = foil;
+    c.fillText("✦ FOIL", 806, 91, 166);
+    c.restore();
+  } else {
+    c.textAlign = "right";
+    c.fillText("0" + (i + 1) + "   /   03", 896, 89);
+  }
   c.textAlign = "left";
   if (user) {
     c.save();

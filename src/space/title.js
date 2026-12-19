@@ -178,30 +178,34 @@ function pencil(c, x, y, size, hot) {
   c.restore();
 }
 
+export function drawGlass(c) {
+  c.fillStyle = "#080e15";
+  c.fillRect(0, 0, 1024, 700);
+  for (let i = 1; i < 85; i++) {
+    c.fillStyle = "rgba(204,237,255," + (0.06 + (0.48 * (i % 7)) / 7) + ")";
+    c.fillRect(
+      (i * 521.69) % 1024,
+      (i * i * 8.37) % 700,
+      i % 9 ? 1 : 3,
+      i % 9 ? 1 : 3,
+    );
+  }
+  const shine = c.createRadialGradient(73, 90, 8, 73, 90, 540);
+  shine.addColorStop(0, "#f3a45944");
+  shine.addColorStop(1, "#88482000");
+  c.fillStyle = shine;
+  c.fillRect(0, 0, 1024, 700);
+  c.fillStyle = "#ffcf8e19";
+  c.beginPath();
+  c.ellipse(96, 83, 74, 21, -0.37, 0, Math.PI * 2);
+  c.fill();
+}
+
 export function makeTitle() {
   const logo = wordmark();
   return (c, year, hot, ready, archive = false, user = "", editHot = false) => {
     c.save();
-    c.fillStyle = "#080e15";
-    c.fillRect(0, 0, 1024, 700);
-    for (let i = 1; i < 85; i++) {
-      c.fillStyle = "rgba(204,237,255," + (0.06 + (0.48 * (i % 7)) / 7) + ")";
-      c.fillRect(
-        (i * 521.69) % 1024,
-        (i * i * 8.37) % 700,
-        i % 9 ? 1 : 3,
-        i % 9 ? 1 : 3,
-      );
-    }
-    const shine = c.createRadialGradient(73, 90, 8, 73, 90, 540);
-    shine.addColorStop(0, "#f3a45944");
-    shine.addColorStop(1, "#88482000");
-    c.fillStyle = shine;
-    c.fillRect(0, 0, 1024, 700);
-    c.fillStyle = "#ffcf8e19";
-    c.beginPath();
-    c.ellipse(96, 83, 74, 21, -0.37, 0, Math.PI * 2);
-    c.fill();
+    drawGlass(c);
     c.textAlign = "center";
     function text(str, y, size) {
       c.font = size + "px DshVT,monospace";
@@ -215,29 +219,15 @@ export function makeTitle() {
       c.fillText(str, 512, y, 850);
     }
     if (archive) {
-      text("DSH UNIVERSE  /  " + year, 112, 65);
-      for (const i of [-1, 1, 0]) {
-        c.save();
-        c.translate(512 + i * 112, 240 + Math.abs(i) * 22);
-        c.rotate(i * 0.19);
-        c.fillStyle = "#101822";
-        c.fillRect(-65, -84, 130, 168);
-        c.strokeStyle = i ? "#8cae94" : "#d8ea85";
-        c.lineWidth = 5;
-        c.strokeRect(-65, -84, 130, 168);
-        c.fillStyle = c.strokeStyle;
-        for (let j = -5; j <= 5; j++) {
-          const w = 5 + 10 * Math.max(0, 4 - Math.abs(j) * 2);
-          c.fillRect(-w, j * 9, w * 2, 9);
-        }
-        c.restore();
-      }
-      c.fillStyle = "#dae890";
-      c.font = "bold 62px monospace";
-      c.fillText("你的年度卡包", 512, 420);
-      c.font = "34px monospace";
-      c.fillStyle = "#b2bdb6";
-      c.fillText("模型偏好 · 活跃时段 · 航行足迹", 512, 484);
+      text("DEEPSEEK HARNESS", 123, 65);
+      c.imageSmoothingEnabled = false;
+      c.shadowColor = "#ddff7138";
+      c.shadowBlur = 15;
+      c.drawImage(logo, 135, 151, 754, 149);
+      text("ANNUAL PACK  /  " + year, 380, 78);
+      c.font = "46px DshVT,monospace";
+      c.fillStyle = "#c8d977";
+      c.fillText("03 CARDS   •   01 FOIL", 512, 474);
     } else {
       text("DEEPSEEK HARNESS", 165, 76);
       c.imageSmoothingEnabled = false;
@@ -272,8 +262,12 @@ export function makeTitle() {
       c.fillRect(269, 531, 490, 72);
       c.font = "54px DshVT,monospace";
       c.fillStyle = "#111812";
-      if (archive) c.font = "bold 44px monospace";
-      c.fillText(archive ? "领取卡包" : "ENTER YOUR UNIVERSE", 512, 581, 442);
+      c.fillText(
+        archive ? "CLAIM YOUR PACK" : "ENTER YOUR UNIVERSE",
+        512,
+        581,
+        442,
+      );
       if (hot) {
         c.fillStyle = "#e2ec95";
         c.fillText(">", 242, 581);

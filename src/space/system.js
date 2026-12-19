@@ -1,6 +1,6 @@
 import { makeSun } from "./sun.js";
 import * as T from "three";
-import { LOW_POLY } from "./shared.js";
+import { LOW_POLY, modelOrbits, modelBelt } from "./shared.js";
 export function makeSystem({
   scene,
   camera,
@@ -104,12 +104,12 @@ export function makeSystem({
     p.add(m);
     return m;
   };
-  let belt = starDust(root, 10, 1.32, 8900, 0xffd5a2, 0.025, 0.52);
-  starDust(root, 10.38, 0.6, 3200, 0xa6c8ff, 0.038, 0.64);
+  let belt = starDust(root, modelBelt, 1.32, 8900, 0xffd5a2, 0.025, 0.52);
+  starDust(root, modelBelt + 0.38, 0.6, 3200, 0xa6c8ff, 0.038, 0.64);
   const objects = [],
     tags = [],
     spheres = [],
-    radii = [5.5, 4, 7.3],
+    radii = modelOrbits,
     base = [0.55, 3.43, 5.15];
   for (let i = 0; i < data.length; i++) {
     const pivot = group(root),
@@ -366,19 +366,16 @@ export function makeSystem({
         ? report.top.length + " 个模型 · 点选行星"
         : d[2] + " · 占全年 " + d[1],
     );
-    $("#go").textContent =
-      i < 0
-        ? "探索主星 →"
-        : visited.size === data.length
-          ? "查看榜单 →"
-          : "下一颗 →";
+    $("#go").textContent = !visited.size
+      ? "探索主星 →"
+      : visited.size === data.length
+        ? "查看榜单 →"
+        : "下一颗 →";
     back.hidden = i < 0;
   }
   const layer = $("#tags");
   function focus(i) {
-    if (i < 0) visited.clear();
-    else if (visited.has(i)) return;
-    else visited.add(i);
+    if (i >= 0) visited.add(i);
     layer.hidden = true;
     src.copy(camera.position);
     srcLook.copy(look);
@@ -403,6 +400,7 @@ export function makeSystem({
     reset(t);
   }
   function reset(t) {
+    visited.clear();
     now = t;
     camOffset = 0;
     look.set(0, 0, 0);
@@ -435,7 +433,7 @@ export function makeSystem({
     let far = target < 0,
       center = far ? V() : objects[target].pivot.position.clone(),
       range = far
-        ? Math.max(17.4, 21.4 / aspect)
+        ? Math.max(24.5, 30.8 / aspect)
         : Math.max(small ? 7.25 : 6.35, 5.45 / aspect);
     let rot = angle + mouse.x * 0.075,
       el = clamp((far ? 0.48 : 0.27) + pitch + mouse.y * 0.048, -1.19, 1.36);
@@ -446,10 +444,7 @@ export function makeSystem({
     ).multiplyScalar(range);
     let dest = center.clone().add(delta);
     let u = reduce ? 1 : smooth((t - started) / (far ? 1.54 : 1.3));
-    let curve = Math.sin(u * Math.PI);
     camera.position.lerpVectors(src, dest, u);
-    camera.position.y += curve * (far ? 2.7 : 2.25);
-    camera.position.x += curve * 1.55;
     look.lerpVectors(srcLook, center, u);
     camera.lookAt(look);
     camOffset = lerp(offset, small ? -0.29 : -0.075, u);
@@ -501,9 +496,9 @@ export function makeSystem({
     const item = r.intersectObjects(spheres, false)[0];
     if (item) focus(spheres.indexOf(item.object));
   }
-  function preview(t) {
+  function preview(t, dt) {
     belt.rotation.y = t * 0.013;
-    const spin = t * 0.033;
+    spin += dt * 0.033;
     for (let i = 0; i < data.length; i++) {
       const { pivot, land, moon, sat } = objects[i],
         a = base[i] + spin * [0.68, -0.53, 0.43][i];

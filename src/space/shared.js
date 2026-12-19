@@ -3,6 +3,10 @@ import * as T from "three";
 // Low-poly planet styling toggle. Set true to restore faceted terrain and flat shading.
 export const LOW_POLY = false;
 
+// Rank order, not radial order. Allow for rings and the satellite solar panels.
+export const modelOrbits = [6.9, 3.7, 10.4];
+export const modelBelt = modelOrbits[2] + 3.25;
+
 export function tools(scene) {
   const group = (p) => {
     let g = new T.Group();

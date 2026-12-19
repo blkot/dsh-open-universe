@@ -25,8 +25,7 @@ main[data-scene="intro"] * {
   mask-image: none !important;
 }
 main:not([data-debug]) nav,
-main:not([data-debug]) #reset,
-main:not([data-debug]):not([data-scene="poster"]) #back {
+main:not([data-debug]) #reset {
   display: none;
 }
 header b {

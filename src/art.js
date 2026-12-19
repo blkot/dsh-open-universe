@@ -193,6 +193,44 @@ export const analogies = (n) => [
   [n / 100000, "本长篇小说", "每本按 10 万 Token 计"],
   [n / 86400, "天", "每秒读一个 Token，昼夜不停"],
 ];
+// A fixed print of the foil finish. Keep the lettering clear of the prism.
+function posterFoil(c) {
+  c.save();
+  c.globalCompositeOperation = "screen";
+  const sheen = c.createLinearGradient(-190, -265, 190, 130);
+  [
+    "#84cfff08",
+    "#c398ff21",
+    "#ffb6cd30",
+    "#ffefbf3b",
+    "#86ffe823",
+    "#93aaff14",
+    "#cb97ff06",
+  ].forEach((color, i) => sheen.addColorStop(i / 6, color));
+  c.fillStyle = sheen;
+  c.fillRect(-194, -291, 388, 582);
+  const fade = c.createLinearGradient(0, -291, 0, 145);
+  fade.addColorStop(0, "#ffffff00");
+  fade.addColorStop(0.28, "#ffeac735");
+  fade.addColorStop(0.57, "#afffff42");
+  fade.addColorStop(1, "#c6afff00");
+  c.strokeStyle = fade;
+  c.lineWidth = 0.85;
+  c.rotate(0.24);
+  c.beginPath();
+  for (let i = -16; i <= 16; i++) {
+    const d = i * 43;
+    c.moveTo(d, -420);
+    c.lineTo(d, 420);
+    c.moveTo(-420, d);
+    c.lineTo(420, d);
+    c.moveTo(-420, d + 420);
+    c.lineTo(420, d - 420);
+  }
+  c.stroke();
+  c.restore();
+}
+
 export function poster(s, user, prints, host) {
   const a = document.createElement("canvas"),
     controls = document.createElement("div");
@@ -210,13 +248,12 @@ export function poster(s, user, prints, host) {
     }
     const x = vertical ? 120 : 105;
     const g = c.createLinearGradient(x, 0, x + 1030, 0);
-    ["#ffe1ff", "#c1eaff", "#e2ffe6", "#fff0c4", "#f7d9ff"].forEach((v, i) =>
-      g.addColorStop(i / 4, v),
-    );
+    const palette = ["#ffe1ff", "#c1eaff", "#e2ffe6", "#fff0c4", "#f7d9ff"];
+    palette.forEach((v, i) => g.addColorStop(i / 4, v));
     c.font = "700 41px DshOrbitron, sans-serif";
     c.fillStyle = "#e6f4ff";
     c.fillText("✦   DSH UNIVERSE   " + s.year, x, 144);
-    label(fmt(s.total) + " tokens", x, 330, 150, g, 800, vertical ? 1110 : 990);
+    label(fmt(s.total) + " tokens", x, 330, 150, g, 800, vertical ? 1110 : 810);
     label(
       s.top.length +
         " 个模型   ·   " +
@@ -246,39 +283,112 @@ export function poster(s, user, prints, host) {
       c.scale(0.54, 0.54);
       art(c, i + 1);
       c.restore();
-      label(title, x + 265, y - 52, 32, "#afcedf");
-      label(value, x + 265, y + 22, 57, "white", 750, vertical ? 835 : 705);
-      label(detail, x + 265, y + 83, 34, "#bdcfe7", 400);
+      const textX = x + (vertical ? 265 : 226);
+      label(title, textX, y - 52, 32, "#afcedf");
+      label(value, textX, y + 22, 57, "white", 750, vertical ? 835 : 513);
+      label(detail, textX, y + 83, 34, "#bdcfe7", 400);
     });
-    const cx = vertical ? 675 : 1745,
-      cy = vertical ? 1855 : 650;
+    // Let the fan overlap the rules while keeping the text inside its own column.
+    const cx = vertical ? 675 : 1620,
+      cy = vertical ? 1805 : 654,
+      scale = vertical ? 1.085 : 1.24,
+      spacing = vertical ? 427 : 477;
     c.textAlign = "center";
     label(
       "✦    A N N U A L    C O L L E C T I O N    ✦",
       cx,
-      cy - 417,
+      cy - 405 * scale,
       29,
       "#b6d1de",
     );
-    prints.forEach((img, i) => {
+    // Change the poster composition without changing the pack's reveal order.
+    const slots = [-1, 1];
+    const layers = prints.map((img, i) => {
+      const foil = s.cards[i].foil;
+      return { img, foil, slot: foil ? 0 : slots.shift() };
+    });
+    layers.sort((a, b) => Number(a.foil) - Number(b.foil));
+    layers.forEach(({ img, foil, slot }) => {
       c.save();
-      c.translate(cx + (i - 1) * 403, cy + Math.abs(i - 1) * 42);
-      c.rotate((i - 1) * 0.068);
+      c.translate(
+        cx + slot * spacing + (slot === 1 ? 10 : 0),
+        cy + (foil ? -12 : 52),
+      );
+      const size = scale * (foil ? 1.075 : vertical ? 0.955 : 0.985);
+      c.scale(size, size);
+      c.rotate(slot * (vertical ? 0.037 : 0.048));
       c.beginPath();
       c.roundRect(-194, -291, 388, 582, 18);
-      c.shadowColor = s.cards[i].foil ? "#8be5ff99" : "#000b";
+      c.shadowColor = foil ? "#8be5ff99" : "#000b";
       c.shadowBlur = 52;
       c.fillStyle = "#101527";
       c.fill();
       c.shadowBlur = 0;
-      c.strokeStyle = s.cards[i].foil ? g : "#bfdbff88";
+      if (foil) {
+        const edge = c.createLinearGradient(-194, -291, 194, 291);
+        palette.forEach((v, i) => edge.addColorStop(i / 4, v));
+        c.strokeStyle = edge;
+      } else c.strokeStyle = "#bfdbff88";
       c.lineWidth = 5;
       c.stroke();
       c.clip();
       c.drawImage(img, -194, -291, 388, 582);
+      if (foil) posterFoil(c);
       c.restore();
     });
-    label(user || "DSH UNIVERSE", cx, cy + 439, 44, g, 700);
+    // The signature is centered under the collection, sized to the actual name.
+    c.save();
+    c.translate(cx, vertical ? 2282 : 1190);
+    const signature = user || "DSH UNIVERSE";
+    c.font = "700 44px system-ui";
+    const textWidth = Math.min(730, c.measureText(signature).width);
+    const half = (textWidth + 316) / 2;
+    const ink = c.createLinearGradient(-half, 0, half, 0);
+    palette.forEach((v, i) => ink.addColorStop(i / 4, v));
+    for (const dir of [-1, 1]) {
+      const rule = c.createLinearGradient(
+        dir * (half + 24),
+        0,
+        dir * (half + 185),
+        0,
+      );
+      rule.addColorStop(0, "#aacde699");
+      rule.addColorStop(1, "#aacde600");
+      c.fillStyle = rule;
+      c.fillRect(dir * (half + 24), -1, dir * 161, 2);
+      dot(c, dir * (half + 24), 0, 4, "#c1eaff");
+    }
+    c.beginPath();
+    c.roundRect(-half, -52, 2 * half, 104, 52);
+    c.fillStyle = "#071426df";
+    c.fill();
+    c.strokeStyle = ink;
+    c.lineWidth = 2;
+    c.globalAlpha = 0.65;
+    c.stroke();
+    c.globalAlpha = 1;
+    c.save();
+    c.translate(62 - half, 0);
+    c.rotate(-0.42);
+    c.shadowColor = "#9bdcff";
+    c.shadowBlur = 14;
+    dot(c, 0, 0, 16, "#d0e7ff");
+    c.beginPath();
+    c.ellipse(0, 0, 31, 9, 0, 0, 2 * Math.PI);
+    c.strokeStyle = "#f9dffe";
+    c.lineWidth = 3;
+    c.stroke();
+    dot(c, 27, -14, 3, "#fff");
+    c.restore();
+    c.fillStyle = ink;
+    c.textAlign = "left";
+    c.fillText(signature, 110 - half, 15, 730);
+    c.fillStyle = "#c1eaff63";
+    c.fillRect(half - 172, -24, 2, 48);
+    c.font = "700 22px DshOrbitron,sans-serif";
+    c.fillStyle = "#b9cedf";
+    c.fillText(String(s.year), half - 137, 8, 94);
+    c.restore();
     Array.from(controls.children).forEach((b, i) =>
       b.setAttribute("aria-pressed", String(!!i === vertical)),
     );

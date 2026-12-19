@@ -1,3 +1,4 @@
+import { modelBelt } from "./shared.js";
 import { phosphor } from "./title.js";
 import * as T from "three";
 
@@ -10,7 +11,6 @@ export function makeFlight(camera, systems) {
   const offsets = new T.Vector2();
   let remaining = 0,
     duration = 0,
-    lift = 0,
     tracking = false;
   function layout() {
     const narrow = camera.aspect < 1.05;
@@ -29,7 +29,7 @@ export function makeFlight(camera, systems) {
       root.position
         .set(...points[i])
         .applyAxisAngle(new T.Vector3(1, 0, 0), -0.47);
-      const scale = (narrow ? 7.2 : 11.6) / [8, 7.95, 4.6][i];
+      const scale = (narrow ? 7.2 : 11.6) / [modelBelt * 0.8, 7.95, 4.6][i];
       root.scale.setScalar(scale);
       root.traverse((o) => {
         if (o.isPoints) {
@@ -56,8 +56,6 @@ export function makeFlight(camera, systems) {
     if (tracking) {
       remaining = Math.max(0, remaining - dt);
       const u = duration ? 1 - remaining / duration : 1;
-      // A short climb clears the orbital plane before the next descent.
-      target.y += lift * Math.sin(Math.PI * u) ** 2 * (1 - u);
       const rate = remaining ? (7 + 6 * u) / duration : 24,
         decay = Math.exp(-rate * dt);
       for (const axis of ["x", "y", "z"]) {
@@ -93,9 +91,8 @@ export function makeFlight(camera, systems) {
     get flying() {
       return remaining > 0;
     },
-    fly(seconds, arc = 0) {
+    fly(seconds) {
       remaining = duration = seconds;
-      lift = arc;
       if (!seconds) {
         velocity.setScalar(0);
         tracking = false;
@@ -142,15 +139,16 @@ export function makePortal(renderer, terminal, scene, smooth) {
     void main(){
       float grid=sin(progress*3.14159);
       vec2 uv=mix(v,gl_FragCoord.xy/resolution,smoothstep(.40,.96,progress));
-      vec2 cell=uv*resolution/(1.+grid*grid*13.);
-      vec2 sampleUV=(floor(cell)+.5)*(1.+grid*grid*13.)/resolution;
-      vec3 rgb=texture2D(space,sampleUV).rgb;
+      float pitch=outbound ? 1.+grid*grid*13. : 3.;
+      vec2 cell=uv*resolution/pitch;
+      vec2 sampleUV=(floor(cell)+.5)*pitch/resolution;
+      vec3 rgb=texture2D(space,outbound ? sampleUV : uv).rgb;
       vec3 crt=texture2D(display,v).rgb;
       vec3 col=mix(crt,rgb,smoothstep(.06,.54,progress));
       vec2 f=abs(fract(cell)-.5);
       float edge=smoothstep(.37,.50,max(f.x,f.y));
       col=mix(col,vec3(.06,1.,.62)*(.018+dot(col,vec3(.3,.55,.15))*1.6),grid*.70);
-      col*=1.-edge*grid*.63;
+      col*=1.-edge*grid*(outbound ? .63 : .16);
       col+=vec3(.02,.38,.22)*grid*exp(-abs(v.y-progress)*42.);
       if(outbound){
         vec2 xy=(gl_FragCoord.xy-.5*resolution)/min(resolution.x,resolution.y);

@@ -27,15 +27,30 @@ https://github.com/blkot/dsh-open-universe
 | 启程 | 模型星系 |
 | --- | --- |
 | ![复古终端启动页](docs/screenshots/crt.jpg) | ![模型行星与用量榜](docs/screenshots/models.jpg) |
-| 选择年份，输入署名后按回车。留空或输入 `admin` 可以匿名导出。 | 飞近每颗行星，查看模型排名和占个人全年用量的比例。 |
+| 输入署名后按回车。留空或输入 `admin` 可以匿名导出。 | 飞近每颗行星，查看模型排名和占个人全年用量的比例。 |
 | **用量星系** | **年度轨道** |
 | ![Token 的四种换算](docs/screenshots/usage.jpg) | ![峰值日的发光轨道柱](docs/screenshots/year.jpg) |
 | 如果一个 Token 代表一个人，你这一年的用量能填满几座纽约？ | 每根光柱代表一天。选择日期查看用量，或直接飞往峰值日。 |
 | **拆开银色卡包** | **年度收藏** |
 | ![观测台前的银色卡包](docs/screenshots/pack.jpg) | ![三张年度卡与压轴闪卡](docs/screenshots/cards.jpg) |
-| 用顶部三个圆点自由切换星系。看完两张榜单并查看一个活跃日，就能返回观测台领卡。 | 点击或拖动开包，逐张揭晓。可保存单卡、合集，或将三张卡和统计一起导出为横版或竖版 PNG。 |
+| 用三个导航圆点自由切换星系。看完两张榜单并查看一个活跃日，就能返回观测台领卡。 | 点击或拖动开包，逐张揭晓。可保存单卡、合集，或将三张卡和统计一起导出为横版或竖版 PNG。 |
 
 **每年三张卡，来自三个系列。** 模型偏好、活跃时段、活跃日期各有 8 张候选卡。全年数据会改变卡面，但只要年份和最早可见消息时间不变，三个系列的顺序就不变。任一系列都可能成为最后揭晓的闪卡。
+
+## 年度星图
+
+把常用模型、用量换算和年度足迹与三张卡一起保存。闪卡在中间放大展示，导出的 PNG 保留浅色虹彩晶格。底部铭牌显示年份和可选署名。点击图片查看原图。
+
+<table>
+  <tr>
+    <td width="76%" align="center"><a href="docs/screenshots/annual-landscape.png"><img src="docs/screenshots/annual-landscape.png" alt="年度星图 · 横版" width="100%"></a></td>
+    <td width="24%" align="center"><a href="docs/screenshots/annual-portrait.png"><img src="docs/screenshots/annual-portrait.png" alt="年度星图 · 竖版" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td align="center">横版 · 2400 × 1350</td>
+    <td align="center">竖版 · 1350 × 2400</td>
+  </tr>
+</table>
 
 ## 数据与隐私
 
