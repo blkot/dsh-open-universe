@@ -18,6 +18,18 @@
       },
       "versions": [
         {
+          "version": "0.3.2",
+          "publishTimestamp": 1797660326,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/blkot/dsh-open-universe",
+            "commit": "84ece8623f1af2cd17cba09cb312d41a906585fd"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5"
+          }
+        },
+        {
           "version": "0.3.1",
           "publishTimestamp": 1797659029,
           "source": {
