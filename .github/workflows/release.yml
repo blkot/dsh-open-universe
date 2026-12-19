@@ -30,7 +30,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          npm pack --ignore-scripts
+          package=$(npm pack --ignore-scripts --silent)
+          cp "$package" dsh-open-universe.tgz
           sha256sum *.tgz > SHA256SUMS
           printf '在 DSH 的「插件 → 添加插件」中粘贴以下地址安装最新正式版。\n\nhttps://github.com/%s\n\n[安装与更新指南](https://github.com/blkot/dsh-open-universe/blob/stable/INSTALL.md)\n\n' "$GITHUB_REPOSITORY" > notes.md
           awk '/^## /{if(found)exit;found=($2==version)} found' version="$GITHUB_REF_NAME" CHANGELOG.md >> notes.md

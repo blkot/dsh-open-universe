@@ -25,13 +25,14 @@ session.list、follow、page 将可见非空主会话历史传给当前客户端
 
 - `README.md` 为中文主文档，`README.en.md` 为英文文档，顶部互相链接；安装速查见 `INSTALL.md`，版本变更见 `CHANGELOG.md`。
 - `locale/en.json` 与 `locale/zh.json` 提供 DSH 插件列表使用的 `meta.title`、`meta.description` 和 `meta.detail`；`meta.detail` 分别指向对应语言的 README。`package.json` 通过 `./locale/*.json` 导出这些文件，并在 `files` 中随包发布。
+- 仓库根目录的 `screenshots.json` 按市场展示顺序列出 1 至 8 张截图，路径相对于插件根目录。
 - 第三方资源许可位于根目录的 `NOBLE-HASHES-LICENSE.txt`、 `THREE-LICENSE.txt`、`ORBITRON-LICENSE.txt`、`VT323-LICENSE.txt`；24 张成就卡的判定规则位于 `docs/card-pack-expansion.md`。
 
 ## 发布正式版
 
 1. 在 `main` 更新 `package.json` 的版本号和 `CHANGELOG.md` 的对应章节，运行构建与测试，提交并推送。
 2. 在发布提交上创建与版本匹配的 `vX.Y.Z` 标签并推送。仅推送普通提交不会发布。
-3. [Release 工作流](.github/workflows/release.yml) 校验版本、测试与构建产物，生成安装包和 SHA-256 校验文件，创建 GitHub Release。
+3. [Release 工作流](.github/workflows/release.yml) 校验版本、测试与构建产物，同时提供版本化安装包与固定文件名 `dsh-open-universe.tgz`，为两份附件生成 SHA-256 校验文件，创建 GitHub Release。
 4. [索引脚本](scripts/publish-index.mjs) 只选取已公开发布的正式版本，按版本号降序排列。它将 `stable` 推进到最高正式版，同步更新 `index` 分支的 `index.json`。草稿、预发布和仅有标签的提交不进入索引。
 5. 核对发布页附件、默认分支提交和[公开索引](https://raw.githubusercontent.com/blkot/dsh-open-universe/index/index.json)的版本及提交号。若发布成功但同步失败，可手动运行 Release 工作流重新同步。
 
