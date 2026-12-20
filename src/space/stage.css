@@ -1111,3 +1111,25 @@ main[data-scene="poster"] #overlay {
     bottom: max(32%, 220px);
   }
 }
+
+main[data-scene="poster"] .aurora {
+  position: absolute;
+  pointer-events: none;
+  inset: -9%;
+  background:
+    radial-gradient(ellipse at 18% 37%, #3566bc47, transparent 46%),
+    radial-gradient(ellipse at 72% 88%, #824bc042, transparent 50%),
+    radial-gradient(ellipse at 88% 21%, #25899c38, transparent 42%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  main[data-scene="poster"] .aurora {
+    animation: sky-drift 19s ease-in-out infinite alternate;
+  }
+}
+@keyframes sky-drift {
+  from { transform: translate(-3%, 2%) rotate(-3deg); opacity: .76; }
+  to { transform: translate(3%, -2%) rotate(3deg); }
+}
+#overlay canvas.poster {
+  filter: drop-shadow(0 16px 28px #01051966);
+}

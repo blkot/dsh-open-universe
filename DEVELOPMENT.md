@@ -65,3 +65,12 @@ DSH 所有者通过受保护的 POST /dsh-open-universe/scan 触发宿主扫描�
 ### 观测台启动
 
 先渲染 CRT，再读取会话和卡面。屏内日志显示读取进度及年度统计，只有统计完成并推进到近景后才开放 Enter。点击屏内入口或按回车进入虫洞，返回时沿用原有的反向栅格转场。标题由本地像素字形与 VT323 绘制，授权见 `VT323-LICENSE.txt`。
+
+## npm 发布准备（尚未启用）
+
+当前工作流只发布 GitHub Release 和 DSH 索引。npm 可以作为额外安装渠道，现有市场安装包地址保持可用。
+
+- 首次发布前，在 [npm 官方仓库](https://www.npmjs.com/) 核对包名 `dsh-open-universe` 与账号权限，启用双因素认证。镜像源仅用于下载依赖。发布时显式指定 `--registry=https://registry.npmjs.org/`，避免沿用本机的镜像配置。
+- 选择新的正式版本号，与 Git 标签、GitHub Release 和包内版本保持一致。先执行 `pnpm test` 和 `pnpm build`，确认两个打包文件无差异。用 `npm publish --dry-run --ignore-scripts --access public --registry=https://registry.npmjs.org/` 检查内容。建议在隔离的 DSH 配置中验证同一份 tgz，再由维护者确认发布。
+- 自动化可采用 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)，绑定本仓库与 release.yml，使用 GitHub 托管 runner、Node 24 和 npm 11.5.1 以上，仅向发布任务授予 `id-token: write`。只在正式标签通过校验后发布，排除预发布和手动索引同步。重试前核对已存在版本的完整性，避免重复发布。
+- 发布后核对官方仓库的版本、完整性与安装结果。若要让市场优先选用 npm，另行核对市场收录规则及仓库归属验证。

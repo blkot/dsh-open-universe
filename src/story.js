@@ -1,3 +1,4 @@
+import { mark } from "./mark.js";
 import { makeDeepSky } from "./space/deep-sky.js";
 import { makeRanking } from "./space/ranking.js";
 import * as T from "three";
@@ -136,7 +137,7 @@ export function mount(host, fetchData, fetchAccount) {
       return;
     }
     shadow.innerHTML = `<style>${css}${scanlines}</style><main tabindex="0">
-   <header><b>✦　DSH UNIVERSE</b><select hidden aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header><div id="hops" role="group" aria-label="切换星系" hidden></div>
+   <div class="aurora"></div><header><b>${mark}　DSH UNIVERSE</b><select hidden aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header><div id="hops" role="group" aria-label="切换星系" hidden></div>
    <button id="enter" hidden aria-label="Enter your universe">ENTER YOUR UNIVERSE</button>
    <button id="rescan" hidden aria-label="Rescan sessions">RESCAN</button>
    <button id="edit-user" hidden aria-label="Edit name">Edit</button>
@@ -737,7 +738,33 @@ function createStage({
       dot.setAttribute("aria-label", dot.title);
     });
   }
+  // Fit the preview beside or above the fixed caption, whichever gives more space.
+  function fitPoster() {
+    if (mode !== "poster") return;
+    const w = viewport.clientWidth,
+      h = viewport.clientHeight;
+    if (w < 720) {
+      overlay.style.inset = `11% 4% ${h - cap.offsetTop + 16}px`;
+      return;
+    }
+    const gap = Math.max(20, w * 0.022);
+    const top = Math.max(64, h * 0.066);
+    const bottom = Math.max(32, h * 0.06);
+    const left = cap.offsetLeft + cap.offsetWidth + gap;
+    const above = h - cap.offsetTop + 22;
+    const ratio = cardImage.width / cardImage.height;
+    const sideSize = Math.min(w - left - gap, (h - top - bottom) * ratio);
+    const aboveSize = Math.min(w - 2 * gap, (h - top - above) * ratio);
+    overlay.style.inset =
+      aboveSize > sideSize
+        ? `${top}px ${gap}px ${above}px`
+        : `${top}px ${gap}px ${bottom}px ${left}px`;
+  }
+  const posterObserver = new ResizeObserver(fitPoster);
+  posterObserver.observe(cap);
+  posterObserver.observe(viewport);
   function go(name) {
+    overlay.style.removeProperty("inset");
     if (name === "intro") completed.clear();
     world?.leave?.();
     year.hideLabel();
@@ -834,7 +861,9 @@ function createStage({
     } else if (mode === "poster") {
       overlay.hidden = false;
       cardImage = poster(s, user, pack.prints, overlay);
-      $("#go").parentElement.append(overlay.querySelector(".layouts"));
+      const layouts = overlay.querySelector(".layouts");
+      $("#go").parentElement.append(layouts);
+      layouts.addEventListener("click", fitPoster);
       describe(
         "DSH  /  " + s.year,
         "年度星图",
@@ -848,6 +877,7 @@ function createStage({
           ),
         () => go("intro"),
       );
+      fitPoster();
     } else world.enter(clock);
   }
   function resize() {
@@ -1069,6 +1099,7 @@ function createStage({
     resize,
     dispose() {
       active.abort();
+      posterObserver.disconnect();
       pack.dispose();
       portal.dispose();
       viewport.removeAttribute("data-travel");

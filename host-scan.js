@@ -465,8 +465,12 @@ var catalog = {
   }
 };
 var orders = ["MTD", "MDT", "TMD", "TDM", "DMT", "DTM"];
+var foilSource = (year, genesis) => "dsh-universe-foil-v1:" + year + ":" + genesis;
+function visualSeed(year, genesis) {
+  return new DataView(sha256(foilSource(year, genesis)).buffer).getUint32(0);
+}
 function packOrder(year, genesis) {
-  const base = "dsh-universe-foil-v1:" + year + ":" + genesis;
+  const base = foilSource(year, genesis);
   for (let round = 0; ; round++) {
     const digest = sha256(round ? base + ":" + round : base);
     for (const byte of digest) if (byte < 252) return orders[byte % 6];
@@ -663,7 +667,12 @@ function report(all, year, genesis = null, zone) {
     peak: rank(days)[0],
     year
   };
-  return { ...stats, cards: achievements(stats, hours, genesis ?? firstUsage) };
+  const origin = genesis ?? firstUsage;
+  return {
+    ...stats,
+    visualSeed: visualSeed(year, origin),
+    cards: achievements(stats, hours, origin)
+  };
 }
 
 // src/host-scan.js

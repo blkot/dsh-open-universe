@@ -1,7 +1,9 @@
+import { stream, flagText } from "../appearance.js";
 import { makeSun } from "./sun.js";
 import * as T from "three";
 import { LOW_POLY, modelOrbits, modelBelt } from "./shared.js";
 export function makeSystem({
+  texture,
   scene,
   camera,
   group,
@@ -112,6 +114,12 @@ export function makeSystem({
     radii = modelOrbits,
     base = [0.55, 3.43, 5.15];
   for (let i = 0; i < data.length; i++) {
+    const random = stream(report.visualSeed, "model:" + data[i][0]);
+    const phase = random() * tau,
+      frequency = 5 + random() * 3;
+    const hue = (random() - 0.5) * 0.29;
+    const surface = Math.floor(random() * 3);
+    const satellite = Math.floor(random() * 3);
     const pivot = group(root),
       planet = group(pivot),
       land = group(planet),
@@ -151,7 +159,8 @@ export function makeSystem({
       ],
     ];
     const field = (x, y, z) =>
-      Math.sin(6 * x + Math.sin(7 * y)) * Math.cos(7 * z + 4 * y) +
+      Math.sin(frequency * x + phase + Math.sin(7 * y)) *
+        Math.cos(7 * z + 4 * y - phase) +
       0.44 * Math.sin(11 * y + 5 * z + 2 * x) +
       0.22 * Math.sin(21 * z + 13 * x) * Math.cos(22 * y);
     for (let j = 0; j < pos.count; j++) {
@@ -166,7 +175,7 @@ export function makeSystem({
       if (LOW_POLY) {
         let a = clamp(Math.floor(3 + f * 2.6), 0, 6);
         if (cap) a = 3;
-        c = new T.Color(palettes[i][a]).multiplyScalar(0.95 + rand() * 0.13);
+        c = new T.Color(palettes[i][a]).multiplyScalar(0.95 + random() * 0.13);
       } else {
         const t = clamp(3 + f * 2.6, 0, 6),
           a = Math.floor(t),
@@ -174,10 +183,10 @@ export function makeSystem({
           u = t - a;
         c = new T.Color(palettes[i][a])
           .lerp(new T.Color(palettes[i][b]), u)
-          .multiplyScalar(0.95 + rand() * 0.13);
+          .multiplyScalar(0.95 + random() * 0.13);
         if (cap) c.lerp(new T.Color(palettes[i][3]), 0.72);
       }
-      colors.push(...c.toArray());
+      colors.push(...c.offsetHSL(hue, 0, 0).toArray());
     }
     if (LOW_POLY) {
       for (let j = 0; j < colors.length; j += 9) {
@@ -235,29 +244,30 @@ export function makeSystem({
       return o;
     }
     for (let k = 0; k < 76; k++) {
-      let a = k * 2.39996,
+      let a = phase + k * 2.39996,
         y = k / 38 - 1,
         r = Math.sqrt(1 - y * y),
         v = V(r * Math.cos(a), y, r * Math.sin(a)),
         f = field(v.x, v.y, v.z);
-      if (i === 0 && f < 0.26) continue;
+      if ((i === 0 && f < 0.26) || random() < 0.14) continue;
       let p = place(v),
-        s = 0.6 + rand() * 0.8;
+        s = 0.6 + random() * 0.8;
       p.scale.setScalar(s);
-      if (i === 0) {
+      const kind = random() < 0.28 ? surface : i;
+      if (kind === 0) {
         cone(p, 0.012, 0.013, 0.1, 5, 0x603928, 0.047);
         cone(p, 0.008, 0.066, 0.159, 7, k % 2 ? 0x0a6343 : 0x198051, 0.126);
         cone(p, 0, 0.047, 0.123, 7, 0x419958, 0.19);
-      } else if (i === 1) {
+      } else if (kind === 1) {
         let stone = sphere(
           p,
-          0.043 + rand() * 0.044,
+          0.043 + random() * 0.044,
           k % 2 ? 0xb95a3e : 0xffc586,
           0,
           0.019,
           0,
         );
-        stone.scale.y = 0.43 + rand();
+        stone.scale.y = 0.43 + random();
       } else {
         cone(
           p,
@@ -278,7 +288,7 @@ export function makeSystem({
     const flag = group(station);
     flag.position.set(-0.106, 0.176, 0);
     cone(flag, 0.009, 0.009, 0.51, 8, 0xffdb8c, 0.237);
-    const sign = mesh(
+    mesh(
       flag,
       new T.BoxGeometry(0.32, 0.185, 0.012),
       0xfff5d0,
@@ -286,19 +296,28 @@ export function makeSystem({
       0.393,
       0,
     );
-    const badge = mesh(
+    const emblem = texture(256, 128, (ctx) => {
+      ctx.fillStyle = "#fff5d0";
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = "#14284b";
+      ctx.font = "900 104px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(flagText(data[i][0]), 128, 63, 224);
+    });
+    mesh(
       flag,
-      new T.OctahedronGeometry(0.062),
-      [0x125bd0, 0xe05127, 0x4846d9][i],
+      new T.PlaneGeometry(0.31, 0.17),
+      new T.MeshBasicMaterial({ map: emblem }),
       0.16,
       0.397,
       0.012,
     );
-    badge.scale.z = 0.32;
+
     if (i === 0) {
       for (let j = 0; j < 7; j++) {
-        let hub = place(V(-0.65 + j * 0.07, 0.36 + rand() * 0.18, 0.82));
-        let h = 0.12 + rand() * 0.19;
+        let hub = place(V(-0.65 + j * 0.07, 0.36 + random() * 0.18, 0.82));
+        let h = 0.12 + random() * 0.19;
         mesh(hub, new T.BoxGeometry(0.055, h, 0.065), 0xf8efde, 0, h / 2, 0);
         mesh(
           hub,
@@ -311,16 +330,26 @@ export function makeSystem({
       }
     }
     const sat = group(rings);
-    mesh(sat, new T.BoxGeometry(0.105, 0.084, 0.09), 0xffc660);
-    for (let side of [-1, 1])
-      mesh(
-        sat,
-        new T.BoxGeometry(0.17, 0.01, 0.095),
-        0x3689e9,
-        side * 0.142,
-        0,
-        0,
-      );
+    if (satellite === 1) {
+      sphere(sat, 0.078, 0xe9ddce);
+      mesh(sat, new T.TorusGeometry(0.136, 0.012, 6, 32), 0xf0b36e).rotation.x =
+        1.12;
+    } else if (satellite === 2) {
+      mesh(sat, new T.OctahedronGeometry(0.11), 0x83dfff);
+      for (const side of [-1, 1])
+        sphere(sat, 0.036, 0xffbd85, side * 0.14, 0, 0);
+    } else {
+      mesh(sat, new T.BoxGeometry(0.105, 0.084, 0.09), 0xffc660);
+      for (let side of [-1, 1])
+        mesh(
+          sat,
+          new T.BoxGeometry(0.17, 0.01, 0.095),
+          0x3689e9,
+          side * 0.142,
+          0,
+          0,
+        );
+    }
     const tag = document.createElement("button");
     const medal = document.createElement("i"),
       name = document.createElement("span");

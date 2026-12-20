@@ -1,4 +1,4 @@
-import { achievements } from "./achievements.js";
+import { achievements, visualSeed } from "./achievements.js";
 // Discard content immediately, including for pages read in reverse order.
 function compact({ event: { type, time, seq, data } }) {
   if (type === "request/context") return { seq, model: data.model };
@@ -204,5 +204,10 @@ export function report(all, year, genesis = null, zone) {
     year,
   };
   // Summary-only imports may lack both kinds of message.
-  return { ...stats, cards: achievements(stats, hours, genesis ?? firstUsage) };
+  const origin = genesis ?? firstUsage;
+  return {
+    ...stats,
+    visualSeed: visualSeed(year, origin),
+    cards: achievements(stats, hours, origin),
+  };
 }

@@ -1,3 +1,4 @@
+import { mark } from "../mark.js";
 import { measures } from "./measure.js";
 import * as T from "three";
 import { fmt } from "../art.js";
@@ -19,7 +20,7 @@ export function makeRanking(report, planet, renderer, measure = false) {
   const board = document.createElement("section");
   board.className = "board";
   board.innerHTML = `
-    <small class="mast">✦　DSH UNIVERSE　<span></span></small>
+    <small class="mast">${mark}　DSH UNIVERSE　<span></span></small>
     <section class="portrait">
       <canvas width="600" height="600" aria-hidden="true"></canvas>
       <aside><output></output><small></small></aside>

@@ -148,8 +148,15 @@ export const catalog = {
 // Stable across replay, storage resets and changes to presentation strings.
 // Keep the seed format and permutation order fixed across releases.
 const orders = ["MTD", "MDT", "TMD", "TDM", "DMT", "DTM"];
+const foilSource = (year, genesis) =>
+  "dsh-universe-foil-v1:" + year + ":" + genesis;
+
+export function visualSeed(year, genesis) {
+  return new DataView(sha256(foilSource(year, genesis)).buffer).getUint32(0);
+}
+
 export function packOrder(year, genesis) {
-  const base = "dsh-universe-foil-v1:" + year + ":" + genesis;
+  const base = foilSource(year, genesis);
   for (let round = 0; ; round++) {
     const digest = sha256(round ? base + ":" + round : base);
     // 252 is divisible by six. Reject the four surplus byte values.

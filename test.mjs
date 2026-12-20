@@ -1,3 +1,4 @@
+import { flagText, stream } from "./src/appearance.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load, report, extract } from "./src/data.js";
@@ -827,4 +828,27 @@ test("host cache survives signature changes and upgrades, but not a fresh instal
   meta.instance = "c";
   await run();
   assert.equal(scans, 2);
+});
+
+test("planet appearance follows the foil origin, not usage or model rank", () => {
+  const genesis = Date.UTC(2026, 0, 1);
+  const rows = [sample(1), sample(2)];
+  const { visualSeed } = report(rows, 2026, genesis);
+  assert.ok(Number.isInteger(visualSeed));
+  assert.equal(
+    report([...rows, sample(3, 10, 100, "B")], 2026, genesis).visualSeed,
+    visualSeed,
+  );
+  assert.notEqual(report(rows, 2026, genesis + 1).visualSeed, visualSeed);
+  const sequence = (key) => Array.from({ length: 6 }, stream(visualSeed, key));
+  assert.deepEqual(sequence("model:A"), sequence("model:A"));
+  assert.notDeepEqual(sequence("model:A"), sequence("model:B"));
+  assert.notDeepEqual(sequence("usage:0"), sequence("usage:1"));
+});
+
+test("flag labels handle model paths and private aliases", () => {
+  assert.equal(flagText("openrouter/anthropic/claude-sonnet"), "CL");
+  assert.equal(flagText("deepseek-v4-flash"), "DS");
+  assert.equal(flagText("custom/星河-7"), "星河");
+  assert.equal(flagText("///"), "?");
 });

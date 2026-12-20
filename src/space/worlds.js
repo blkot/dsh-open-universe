@@ -4,6 +4,7 @@ import { drawGlass, makeTitle, phosphor, titleEditBox } from "./title.js";
 import { makeSun } from "./sun.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { stream } from "../appearance.js";
 import { measures, populate } from "./measure.js";
 import { fmt } from "../art.js";
 import { LOW_POLY } from "./shared.js";
@@ -453,7 +454,6 @@ export function makeTokens({
   group,
   scene,
   glow,
-  rand,
   TAU,
   camera,
   viewport,
@@ -508,7 +508,25 @@ export function makeTokens({
     hit.visible = false;
     targets.push(hit);
   }
-  const animate = populate(bodies, { rand, TAU, glow, texture });
+  const animate = populate(bodies, {
+    rand: stream(report.visualSeed, "particles"),
+    TAU,
+    glow,
+    texture,
+  });
+  bodies.forEach((body, i) => {
+    const hue = (stream(report.visualSeed, "usage:" + i)() - 0.5) * 0.54;
+    const tint = new T.Color();
+    body.traverse(({ geometry, material }) => {
+      material?.color?.offsetHSL(hue, 0, 0);
+      const colors = geometry?.attributes.color;
+      if (!colors) return;
+      for (let j = 0; j < colors.count; j++) {
+        tint.fromBufferAttribute(colors, j).offsetHSL(hue, 0, 0);
+        colors.setXYZ(j, tint.r, tint.g, tint.b);
+      }
+    });
+  });
   let target = -1,
     start = 0,
     time = 0,

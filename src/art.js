@@ -1,3 +1,4 @@
+import { drawMark } from "./mark.js";
 const tau = Math.PI * 2;
 function random(seed) {
   return () =>
@@ -252,7 +253,8 @@ export function poster(s, user, prints, host) {
     palette.forEach((v, i) => g.addColorStop(i / 4, v));
     c.font = "700 41px DshOrbitron, sans-serif";
     c.fillStyle = "#e6f4ff";
-    c.fillText("✦   DSH UNIVERSE   " + s.year, x, 144);
+    drawMark(c, x + 30, 128);
+    c.fillText("DSH UNIVERSE   " + s.year, x + 83, 144);
     label(fmt(s.total) + " tokens", x, 330, 150, g, 800, vertical ? 1110 : 810);
     label(
       s.top.length +
@@ -385,9 +387,9 @@ export function poster(s, user, prints, host) {
     c.fillText(signature, 110 - half, 15, 730);
     c.fillStyle = "#c1eaff63";
     c.fillRect(half - 172, -24, 2, 48);
-    c.font = "700 22px DshOrbitron,sans-serif";
+    c.font = "700 34px DshOrbitron,sans-serif";
     c.fillStyle = "#b9cedf";
-    c.fillText(String(s.year), half - 137, 8, 94);
+    c.fillText(String(s.year), half - 144, 13, 116);
     c.restore();
     Array.from(controls.children).forEach((b, i) =>
       b.setAttribute("aria-pressed", String(!!i === vertical)),
