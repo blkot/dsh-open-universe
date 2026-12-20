@@ -1,6 +1,6 @@
 {
   "name": "dsh-open-universe",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "license": "MIT",
   "type": "module",
   "description": "DSH 年度宇宙 · 探索你的年度模型、用量和成就",
@@ -12,6 +12,7 @@
   },
   "files": [
     "index.js",
+    "host-scan.js",
     "client.js",
     "THREE-LICENSE.txt",
     "NOBLE-HASHES-LICENSE.txt",

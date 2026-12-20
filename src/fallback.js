@@ -1,6 +1,6 @@
 import { images, loadArt, drawPrint } from "./card-art.js";
 import { sky, art, fmt, analogies, poster } from "./art.js";
-import { report } from "./data.js";
+import { confirmRescan } from "./rescan.js";
 import scanlines from "./space/scanlines.css";
 import css from "./style.css";
 import { openNameDialog } from "./name.js";
@@ -41,8 +41,7 @@ export function mount(host, fetchData, user = "", options = {}) {
     step = 0,
     variant = 0,
     s,
-    all,
-    genesis,
+    unsaved,
     frame,
     failed,
     visible = true;
@@ -134,6 +133,8 @@ export function mount(host, fetchData, user = "", options = {}) {
         "保存图片，分享这一年的旅程",
     ];
     page(titles[step], subs[step]);
+    if (step === 0)
+      button("重新扫描", () => confirmRescan(view, options.rescan), section);
     const append = (tag, txt, cls = "") => {
       const el = document.createElement(tag);
       el.textContent = txt;
@@ -275,7 +276,9 @@ export function mount(host, fetchData, user = "", options = {}) {
     }
     $("small").textContent = failed
       ? "有 " + failed + " 个会话读取失败，统计不完整"
-      : "";
+      : unsaved
+        ? "无法保存本机缓存"
+        : "";
     $("nav").replaceChildren();
     titles.forEach((title, i) => {
       const b = button("", () => go(i), $("nav"));
@@ -311,7 +314,6 @@ export function mount(host, fetchData, user = "", options = {}) {
     resize();
   }
   function select() {
-    s = report(all, +year.value, genesis);
     if (s) return go(0);
     cancelAnimationFrame(frame);
     scene = null;
@@ -319,7 +321,7 @@ export function mount(host, fetchData, user = "", options = {}) {
     back.hidden = true;
     page(year.value + " 年暂无记录", "有模型用量后，再来探索你的宇宙。");
     next.textContent = "重新读取";
-    next.onclick = start;
+    next.onclick = () => confirmRescan(view, options.rescan);
   }
   year.onchange = select;
   async function start() {
@@ -335,26 +337,16 @@ export function mount(host, fetchData, user = "", options = {}) {
         $("p").textContent = "已读取 " + i + " / " + n + " 个会话";
       });
       if (signal.aborted) return;
-      all = data.all;
-      genesis = data.genesis;
+      if (data.hit) {
+        $("p").textContent = "正在验证本机星图缓存…";
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (signal.aborted) return;
+      }
+      s = data.stats;
       failed = data.failed;
-      if (failed && !all.length) throw Error();
-      const years = new Set(
-        Array.from(
-          { length: Math.max(1, new Date().getFullYear() - 2025) },
-          (_, i) => 2026 + i,
-        ),
-      );
-      year.replaceChildren(
-        ...[...years]
-          .filter((y) => y >= 2026)
-          .sort((a, b) => b - a)
-          .map((y) => new Option(y, y)),
-      );
-      if (all.length)
-        year.value =
-          [...year.options].find((o) => report(all, +o.value, genesis))
-            ?.value || year.value;
+      unsaved = data.unsaved;
+      if (failed && !s) throw Error();
+      year.replaceChildren(new Option(2026, 2026));
       next.disabled = false;
       select();
     } catch {

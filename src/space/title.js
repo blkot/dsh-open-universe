@@ -203,7 +203,16 @@ export function drawGlass(c) {
 
 export function makeTitle() {
   const logo = wordmark();
-  return (c, year, hot, ready, archive = false, user = "", editHot = false) => {
+  return (
+    c,
+    year,
+    hot,
+    ready,
+    archive = false,
+    user = "",
+    editHot = false,
+    scanHot = false,
+  ) => {
     c.save();
     drawGlass(c);
     c.textAlign = "center";
@@ -268,6 +277,11 @@ export function makeTitle() {
         581,
         442,
       );
+      if (!archive) {
+        c.font = "42px DshVT,monospace";
+        c.fillStyle = scanHot ? "#f1ff96" : "#acba81";
+        c.fillText(scanHot ? "> RESCAN <" : "[ RESCAN ]", 512, 654);
+      }
       if (hot) {
         c.fillStyle = "#e2ec95";
         c.fillText(">", 242, 581);

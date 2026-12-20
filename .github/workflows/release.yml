@@ -24,7 +24,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm test
           pnpm build
-          git diff --exit-code -- client.js
+          git diff --exit-code -- client.js host-scan.js
       - name: Publish GitHub Release
         if: github.event_name == 'push'
         env:

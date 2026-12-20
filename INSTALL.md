@@ -2,6 +2,12 @@
 
 本页是中文安装与更新速查；功能、数据与开发说明见 [README.md](README.md) 与 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
+**从 [DSH Market](https://github.com/dsh-market/dsh-market) 安装（推荐）**
+
+在插件市场搜索 `dsh-open-universe`，选择 `blkot/dsh-open-universe`，安装并启用。之后可在市场的「已安装」中检查更新。
+
+**通过 GitHub 地址安装**
+
 在 DSH 的「插件 → 添加插件」输入框粘贴以下公开地址，点击「安装 → 立即启用」。无需 GitHub 账号或手动构建。适用于 DSH 0.2.2-rc.5 及以上版本。
 
 ~~~text
@@ -24,10 +30,11 @@ https://raw.githubusercontent.com/blkot/dsh-open-universe/index/index.json
 
 ## 为什么更新时看到一串字符？
 
-第三方 [DSH Market](https://github.com/dsh-market/dsh-market) 可以检查已安装插件的来源，即使作者没有提交上架。能在「已安装」里看到插件，不代表它已被市场目录收录。
+年度宇宙已收录到 DSH Market。更新提示取决于最初的安装来源。
 
 | 安装来源 | 如何更新 |
 | --- | --- |
+| DSH Market | 在「已安装」中检查更新。市场条目使用固定下载地址，指向最新正式版安装包。 |
 | GitHub 仓库地址 | 在 DSH Market 的「已安装」中检查更新。Git 来源的目标可能显示提交哈希，例如 `8377602` 对应 [v0.3.0](https://github.com/blkot/dsh-open-universe/releases/tag/v0.3.0)。可在 [Releases](https://github.com/blkot/dsh-open-universe/releases) 核对。使用不带分支后缀的仓库地址，默认跟随正式版。 |
 | DSH 原生自定义索引 | 按上文从索引安装，在「发现」中刷新并按版本号选择正式版。每个版本都绑定到对应的 Git 提交。 |
 | 本地目录链接 | 市场不会替你更新本地目录。更新目录中的文件后重新加载插件。开发分支可能包含未发布改动。 |

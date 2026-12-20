@@ -600,3 +600,231 @@ test("a level flight to a subsystem does not climb mid-flight", () => {
     assert.equal(flight.view.position.y, 8);
   }
 });
+
+test("host cutoff, aggregate cache, forced scans and recovery", async () => {
+  const { snapshot } = await import("./src/cache.js");
+  const cutoff = Date.parse("2026-12-19T06:00:00+08:00");
+  const scope = { installation: "test", zone: "Asia/Shanghai", cutoff };
+  const storage = new Map();
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k) => storage.get(k),
+      setItem: (k, v) => storage.set(k, v),
+    },
+  });
+  let scans = 0,
+    fail = false,
+    empty = false;
+  const api = {
+    list: async () => {
+      scans++;
+      return {
+        ok: true,
+        value: { items: empty ? [] : [{ sessionId: "secret-session" }] },
+      };
+    },
+    async *follow() {
+      if (fail) throw Error("offline");
+      yield {
+        type: "snapshot",
+        records: [
+          { event: context },
+          ...[-1, 0, 1].map((offset, i) => ({
+            event: {
+              ...msg,
+              seq: i + 1,
+              time: cutoff + offset,
+              data: {
+                ...msg.data,
+                message: { id: "secret-message", text: "private" },
+              },
+            },
+          })),
+        ],
+      };
+    },
+  };
+  const run = (force = false) =>
+    snapshot(
+      api,
+      new AbortController().signal,
+      () => {},
+      force,
+      async () => scope,
+    );
+  try {
+    const first = await run();
+    assert.equal(first.stats.total, 10);
+    assert.equal(first.stats.hour, 5);
+    assert.equal(first.stats.peak[0], "12月19日");
+    const [key, body] = [...storage][0];
+    assert.doesNotMatch(body, /secret-session|secret-message|private/);
+    assert.deepEqual((await run()).stats, first.stats);
+    assert.equal(scans, 1);
+    fail = true;
+    assert.equal((await run(true)).failed, 1);
+    assert.equal((await run()).hit, true);
+    assert.equal(scans, 2);
+    fail = false;
+    storage.set(
+      key,
+      body.replace("SOLUS", "broken").replace('"checksum":"', '"checksum":"0'),
+    );
+    await run();
+    assert.equal(scans, 3);
+    scope.installation = "fresh";
+    await run();
+    assert.equal(scans, 4);
+    empty = true;
+    await run(true);
+    assert.equal((await run()).stats, null);
+    assert.equal(scans, 5);
+    storage.clear();
+    await run();
+    assert.equal(scans, 6);
+  } finally {
+    if (prior) Object.defineProperty(globalThis, "localStorage", prior);
+    else delete globalThis.localStorage;
+  }
+});
+
+test("host scan limits concurrency, closes observations and preserves list order", async () => {
+  const { scan } = await import("./src/host-scan.js");
+  const items = Array.from({ length: 310 }, (_, sessionId) => ({ sessionId }));
+  items.push({ blank: true }, { origin: "subagent" }, { origin: "side" });
+  let active = 0,
+    peak = 0,
+    closed = 0;
+  const progress = [];
+  const result = await scan(
+    { list: async () => ({ items }) },
+    {
+      async observeSession(id, { projectionMode }) {
+        assert.equal(projectionMode, "none");
+        assert.ok(id < 310);
+        peak = Math.max(peak, ++active);
+        if (id < 3) await new Promise((r) => setImmediate(r));
+        return {
+          header: { id, cwd: "/" },
+          events: [
+            { ...context, data: { model: "m" + id } },
+            msg,
+            { ...msg, seq: 2, time: time + 10 },
+          ],
+          [Symbol.dispose]() {
+            closed++;
+            active--;
+          },
+        };
+      },
+    },
+    new AbortController().signal,
+    (i) => progress.push(i),
+    { cutoff: time + 10, zone: "Asia/Shanghai" },
+  );
+  assert.equal(peak, 3);
+  assert.equal(closed, 310);
+  assert.equal(result.failed, 0);
+  assert.deepEqual(result.stats.top, [["m309", 10]]);
+  assert.deepEqual(
+    progress,
+    Array.from({ length: 310 }, (_, i) => i + 1),
+  );
+});
+
+test("host API denies non-owners and does not read their sessions", async () => {
+  const { apply } = await import("./index.js");
+  const routes = {};
+  apply({
+    effect: (fn) => fn(),
+    webServer: {
+      register: (r) => {
+        routes[r.path] = r;
+      },
+    },
+    connection: {},
+    get() {
+      throw Error("should not access sessions");
+    },
+  });
+  const scan = routes["/dsh-open-universe/scan"];
+  assert.equal(scan.auth, "required");
+  for (const peer of [undefined, { principal: { kind: "guest" } }]) {
+    const res = { end() {}, setHeader() {} };
+    await scan.handler(
+      { method: "POST", headers: { "x-universe-scan": "1" } },
+      res,
+      peer,
+    );
+    assert.equal(res.statusCode, 403);
+  }
+});
+
+test("host cache survives signature changes and upgrades, but not a fresh install", async (t) => {
+  const { snapshot } = await import("./src/cache.js");
+  const old = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const storage = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k) => storage.get(k),
+      setItem: (k, v) => storage.set(k, v),
+      removeItem: (k) => storage.delete(k),
+    },
+  });
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, "localStorage", old);
+    else delete globalThis.localStorage;
+  });
+  const meta = {
+    installation: "owner",
+    instance: "a",
+    version: "1",
+    native: true,
+    cutoff: time + 10,
+    zone: "Asia/Shanghai",
+  };
+  const stats = report(
+    [{ time, model: "星", tokens: 5 }],
+    2026,
+    time,
+    meta.zone,
+  );
+  let scans = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    scans++;
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ done: 1, total: 1 }) +
+        "\n" +
+        JSON.stringify({ result: { stats, failed: 0 } }) +
+        "\n",
+    );
+    return new Response(
+      new ReadableStream({
+        start(c) {
+          for (const b of bytes) c.enqueue(Uint8Array.of(b));
+          c.close();
+        },
+      }),
+    );
+  });
+  const run = () =>
+    snapshot(
+      null,
+      new AbortController().signal,
+      () => {},
+      false,
+      async () => meta,
+    );
+  assert.deepEqual((await run()).stats, stats);
+  storeName("新署名");
+  assert.equal((await run()).hit, true);
+  Object.assign(meta, { version: "2", instance: "b" });
+  assert.equal((await run()).hit, true);
+  assert.equal(scans, 1);
+  meta.instance = "c";
+  await run();
+  assert.equal(scans, 2);
+});

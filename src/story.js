@@ -2,7 +2,7 @@ import { makeDeepSky } from "./space/deep-sky.js";
 import { makeRanking } from "./space/ranking.js";
 import * as T from "three";
 import { mount as flat } from "./fallback.js";
-import { report } from "./data.js";
+import { confirmRescan } from "./rescan.js";
 import {
   normalizeName,
   accountText,
@@ -67,14 +67,14 @@ export function mount(host, fetchData, fetchAccount) {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const rememberedName = readStoredName();
   let teardown = () => {},
-    cached,
     disposed = false,
-    chosenName = "",
-    nameKnown = false,
+    chosenName = rememberedName,
+    nameKnown = Boolean(rememberedName),
     accountInfo = null;
   let resolveName;
   const nameReady = new Promise((resolve) => {
     resolveName = resolve;
+    if (nameKnown) resolve(chosenName);
   });
   const accountPromise = Promise.resolve()
     .then(() => (fetchAccount ? fetchAccount() : null))
@@ -89,14 +89,11 @@ export function mount(host, fetchData, fetchAccount) {
     nameKnown = true;
     resolveName(chosenName);
   }
-  function boot() {
+  function boot(force = false) {
     teardown();
     const load = (signal, progress) =>
-      cached ||
-      fetchData(signal, progress).then((data) => {
-        if (!signal.aborted && data.all.length && !data.failed) cached = data;
-        return data;
-      });
+      fetchData(signal, progress, force === true);
+    const rescan = () => boot(true);
     const startFallback = () => {
       if (!nameKnown) {
         const screen = document.createElement("main");
@@ -116,6 +113,7 @@ export function mount(host, fetchData, fetchAccount) {
         return;
       }
       teardown = flat(host, load, chosenName, {
+        rescan,
         account: accountInfo,
         accountPromise,
         onChange: (name) => {
@@ -140,8 +138,9 @@ export function mount(host, fetchData, fetchAccount) {
     shadow.innerHTML = `<style>${css}${scanlines}</style><main tabindex="0">
    <header><b>✦　DSH UNIVERSE</b><select hidden aria-label="统计年度"></select><button id="reset" title="重播本章" aria-label="重播本章">↻</button></header><div id="hops" role="group" aria-label="切换星系" hidden></div>
    <button id="enter" hidden aria-label="Enter your universe">ENTER YOUR UNIVERSE</button>
-   <button id="edit-user" hidden aria-label="修改用户名">修改</button>
-   <input id="login-input" hidden type="text" maxlength="20" aria-label="用户名" autocomplete="off" autocapitalize="off" spellcheck="false">
+   <button id="rescan" hidden aria-label="Rescan sessions">RESCAN</button>
+   <button id="edit-user" hidden aria-label="Edit name">Edit</button>
+   <input id="login-input" hidden type="text" maxlength="20" aria-label="Display name" autocomplete="off" autocapitalize="off" spellcheck="false">
    <small id="warning"></small><div id="tags"></div><div id="map"></div><div id="peak-label" hidden></div>
    <section id="caption"><b></b><h1></h1><p></p><select id="dates" aria-label="活跃日" hidden></select>
    <div><button id="go" class="primary"></button><button id="back" hidden>返回全景</button></div></section>
@@ -153,30 +152,32 @@ export function mount(host, fetchData, fetchAccount) {
       cap = $("#caption"),
       login = $("#login-input");
     viewport.prepend(canvas);
+    const scan = $("#rescan");
+    scan.onclick = () => confirmRescan(viewport, rescan, status, rig.terminal);
     const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
     const controller = new AbortController(),
       { signal } = controller;
     const status = {
       seen: 0,
       count: null,
-      age: 0,
+      age: force === true ? 0.9 : 0,
       push: 0,
       report: null,
       failed: 0,
       font: false,
       user: chosenName,
       needName: !nameKnown,
-      nameDraft: rememberedName,
+      nameDraft: chosenName,
       composing: false,
       editHot: false,
       account: accountText(accountInfo),
       accountSuggest: accountSuggestion(accountInfo),
     };
-    if (rememberedName) login.value = rememberedName;
+    scan.onpointerenter = () => (status.scanHot = true);
+    scan.onpointerleave = () => (status.scanHot = false);
     let rig;
     let stage,
-      rows,
-      genesis,
+      snapshot,
       visible = true,
       raf = 0,
       last = 0;
@@ -214,8 +215,8 @@ export function mount(host, fetchData, fetchAccount) {
       else delete login.dataset.touched;
       login.hidden = false;
       $("#enter").hidden = true;
-      $("#edit-user").hidden = true;
-      $("#announce").textContent = "修改用户名，按 Enter 继续";
+      scan.hidden = $("#edit-user").hidden = true;
+      $("#announce").textContent = "Edit your name and press Enter to continue";
       requestAnimationFrame(() => login.focus({ preventScroll: true }));
     }
     let composingBase = "";
@@ -284,6 +285,7 @@ export function mount(host, fetchData, fetchAccount) {
       if (!visible || !stage || signal.aborted) return;
       try {
         stage.frame(Math.min((now - last) / 1000, 0.083));
+        status.confirm?.align();
         last = now;
         raf = requestAnimationFrame(draw);
       } catch (e) {
@@ -313,14 +315,16 @@ export function mount(host, fetchData, fetchAccount) {
     observer.observe(viewport);
     resize();
     function showMessage(title, msg, action) {
-      status.error = rows ? "no usage for this year" : "session read failed";
+      status.error = snapshot
+        ? "no usage for this year"
+        : "session read failed";
       login.hidden = true;
       cap.hidden = false;
       cap.querySelector("b").textContent = "DSH  /  UNIVERSE";
       $("h1").textContent = title;
       $("p").textContent = msg;
       $("#go").hidden = !action;
-      $("#go").textContent = "重新读取";
+      $("#go").textContent = "Retry";
       $("#go").onclick = action || null;
       $("#back").hidden = $("#dates").hidden = true;
     }
@@ -329,7 +333,7 @@ export function mount(host, fetchData, fetchAccount) {
       const generation = ++request;
 
       try {
-        const stats = report(rows, +year.value, genesis);
+        const stats = snapshot.stats;
         const images = stats ? await loadArt(stats.cards) : [];
         if (signal.aborted || generation !== request) return;
         startYear(stats, images);
@@ -360,7 +364,11 @@ export function mount(host, fetchData, fetchAccount) {
         stage = loading;
         resize();
         resume();
-        showMessage(year.value + " 年暂无记录", "有用量记录后再来探索。", boot);
+        showMessage(
+          "No usage found for 2026",
+          "Only usage before Dec 19 at 06:00 local host time is included.",
+          () => confirmRescan(viewport, rescan, status, rig.terminal),
+        );
         return;
       }
       $("#reset").hidden = $("#go").hidden = false;
@@ -388,7 +396,7 @@ export function mount(host, fetchData, fetchAccount) {
     $("#reset").hidden = true;
     cap.hidden = $("#overlay").hidden = $("#collection").hidden = true;
     viewport.dataset.scene = "boot";
-    $("#announce").textContent = "启动观测台，读取会话记录";
+    $("#announce").textContent = "Starting the observatory. Reading sessions.";
     const typeReady = Promise.resolve(loadTerminalFont()).then(() => {
       status.font = true;
     });
@@ -420,6 +428,8 @@ export function mount(host, fetchData, fetchAccount) {
     async function init() {
       let data;
       try {
+        await nameReady;
+        if (signal.aborted) return;
         [data] = await Promise.all([
           load(signal, (i, n) => {
             if (!signal.aborted) {
@@ -427,41 +437,46 @@ export function mount(host, fetchData, fetchAccount) {
               status.count = n;
               if (i === n || i % 25 === 0)
                 $("#announce").textContent =
-                  "已读取 " + i + " / " + n + " 个会话";
+                  "Read " + i + " of " + n + " sessions";
             }
           }),
           typeReady,
         ]);
       } catch (e) {
         if (signal.aborted) return;
-        await nameReady;
         if (!signal.aborted)
-          showMessage("未能载入年度宇宙", "请检查会话连接后重试。", boot);
+          showMessage(
+            "Unable to load Universe",
+            "Check your DSH connection and try again.",
+            () => boot(force),
+          );
         return;
       }
-      await nameReady;
       if (signal.aborted) return;
       try {
-        if (data.failed && !data.all.length) throw Error("No readable history");
+        if (data.failed && !data.stats) throw Error("No readable history");
+        snapshot = data;
+        status.hit = data.hit;
+        if (data.hit) $("#announce").textContent = "Verifying local cache";
         status.failed = data.failed;
         status.count ??= status.seen;
-        rows = data.all;
-        genesis = data.genesis;
         $("#warning").textContent = data.failed
-          ? data.failed + " 个会话读取失败，统计不完整"
-          : "";
-        const latest = Math.max(2026, new Date().getFullYear());
-        for (let y = latest; y >= 2026; y--) year.add(new Option(y, y));
-        year.value =
-          [...year.options].find((o) =>
-            rows.some((r) => new Date(r.time).getFullYear() === +o.value),
-          )?.value || latest;
+          ? data.failed +
+            " unread sessions. Report incomplete. Cache unchanged."
+          : data.unsaved
+            ? "Could not save local cache"
+            : "";
+        year.add(new Option(2026, 2026));
         year.disabled = false;
         year.onchange = changeYear;
       } catch (e) {
         if (!signal.aborted) {
           console.error("Universe history preparation failed", e);
-          showMessage("未能载入年度宇宙", "请检查会话连接后重试。", boot);
+          showMessage(
+            "Unable to load Universe",
+            "Check your DSH connection and try again.",
+            () => boot(force),
+          );
         }
         return;
       }
@@ -693,15 +708,11 @@ function createStage({
   function finishSystem(current) {
     completed.add(current);
     syncHops(current);
-    const i = destinations.indexOf(current);
-    const next = [(i + 1) % 3, (i + 2) % 3].find(
-      (j) => !completed.has(destinations[j]),
-    );
+    // Completion only decorates the dots. A manual jump sets the new starting point.
+    const next = destinations.indexOf(current) + 1;
     return {
-      label: next === undefined ? "返回星图 →" : names[next] + " →",
-      run: () => {
-        go(next === undefined ? "return" : destinations[next]);
-      },
+      label: next < destinations.length ? names[next] + " →" : "返回星图 →",
+      run: () => go(destinations[next] ?? "return"),
     };
   }
   const labels = names.map((name) => {
@@ -731,6 +742,7 @@ function createStage({
     world?.leave?.();
     year.hideLabel();
     const enter = $("#enter");
+    $("#rescan").hidden = true;
     enter.hidden = true;
     editButton.hidden = true;
     boot.hot = false;
@@ -770,7 +782,7 @@ function createStage({
     $("#reset").onclick = () => go(mode);
     if (mode === "intro" || mode === "terminal") {
       const archive = mode === "terminal";
-      enter.textContent = archive ? "领取卡包" : "ENTER YOUR UNIVERSE";
+      enter.textContent = archive ? "CLAIM YOUR PACK" : "ENTER YOUR UNIVERSE";
       enter.setAttribute("aria-label", enter.textContent);
       $("#go").onclick = null;
       enter.onpointerenter = () => (boot.hot = true);
@@ -779,8 +791,8 @@ function createStage({
         if (!enter.hidden) go(archive ? "pack" : "map");
       };
       $("#announce").textContent = archive
-        ? "你的年度卡包"
-        : "DeepSeek Harness Universe " + s.year + " · 正在绘制星图";
+        ? "Your annual card pack"
+        : "DeepSeek Harness Universe " + s.year + " · Building your star map";
     } else if (atlas) {
       const end = mode === "return";
       describe(
@@ -931,15 +943,15 @@ function createStage({
       portalAmount = portalTo;
       renderer.render(scene, view);
       if (mode === "year") year.updateLabel(view, viewport);
-      if (!boot.needName && (ready || mode === "terminal")) {
+      if (!boot.confirm && !boot.needName && (ready || mode === "terminal")) {
         const enter = $("#enter");
         terminal.align(enter, viewport);
         if (enter.hidden) {
           enter.hidden = false;
           $("#announce").textContent =
             mode === "terminal"
-              ? "按 Enter 领取年度卡包"
-              : "星图就绪，按 Enter 进入宇宙";
+              ? "Press Enter to claim your pack"
+              : "Star map ready. Press Enter to enter your universe.";
           if (
             document.activeElement === document.body ||
             viewport.getRootNode().activeElement === viewport
@@ -947,6 +959,9 @@ function createStage({
             enter.focus({ preventScroll: true });
         }
         if (mode === "intro") {
+          const scan = $("#rescan");
+          scan.hidden = false;
+          terminal.placeRect(scan, viewport, 390, 615, 244, 58);
           editButton.hidden = false;
           const box = terminal.editBox(user);
           terminal.placeRect(editButton, viewport, box.x, box.y, box.w, box.h);

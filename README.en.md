@@ -10,6 +10,12 @@ OpenRouter Universe inspired the journey and visual style. This independent impl
 
 ## Install
 
+**[DSH Market](https://github.com/dsh-market/dsh-market) (recommended)**
+
+Search for `dsh-open-universe` in the market, select `blkot/dsh-open-universe`, then install and enable it. Check for updates under **Installed**.
+
+**GitHub URL**
+
 In DSH, open **Settings → Plugins → Add plugin**, paste the repository URL and select **Install → Enable now**. No build or GitHub login is required.
 
 ```text
@@ -17,7 +23,7 @@ https://github.com/blkot/dsh-open-universe
 ```
 
 - **Open the plugin** from the left sidebar under New Session in DSH 0.3+. On earlier versions, open a session and choose **开始 → 年度宇宙** in the right sidebar. Requires DSH 0.2.2-rc.5 or later.
-- **Get updates** through the [DSH plugin index](https://raw.githubusercontent.com/blkot/dsh-open-universe/index/index.json). Install from this index to discover new versions in DSH. Both the repository URL and the index track published stable releases only.
+- **Native DSH updates** are available through the [DSH plugin index](https://raw.githubusercontent.com/blkot/dsh-open-universe/index/index.json). Install from this index to discover new versions in DSH. Both the repository URL and the index track published stable releases only.
 - **Display options** include a WebGL2 journey on web and desktop. A lightweight recap opens automatically when reduced motion is enabled or WebGL2 is unavailable.
 
 ## A year in orbit
@@ -54,9 +60,9 @@ Save your top model, token comparisons and active days alongside all three cards
 
 ## Data and privacy
 
-The plugin processes visible, nonempty main sessions locally. It does not retain chat history, make extra model calls or upload your report. If signed in, your DSH display name and ID help suggest a signature. Your chosen name is saved locally and can be edited. Check the signature, model names and usage figures before sharing an image.
+The plugin processes visible, nonempty main sessions locally. It does not retain chat history, make extra model calls or upload your report. If signed in, your DSH display name and ID help suggest a signature. A saved signature skips the login prompt on subsequent launches. Use the pencil on the entry screen to edit it, or clear it by submitting a blank name or admin. Check the signature, model names and usage figures before sharing an image.
 
-Reports use local calendar years starting in 2026. Deleted, hidden and subagent sessions are excluded, as are records without usage data. Totals may differ from billing. The scale comparisons are illustrative.
+The 2026 report covers January 1 through December 19, excluding 06:00 and later on December 19, in the DSH host’s time zone. Where supported, the DSH host processes sessions locally and sends only progress and the report to the UI. The client caches the annual summary and cards after a complete scan. Changing the signature reuses the cache and keeps the same foil card. Choose RESCAN on the entry screen and confirm to refresh them. Deleted, hidden and subagent sessions are excluded, as are records without usage data. Totals may differ from billing. The scale comparisons are illustrative.
 
 ## License and credits
 

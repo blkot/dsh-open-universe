@@ -36,24 +36,13 @@ export function calls(records) {
 }
 export const extract = (events) =>
   calls(events.map((event) => compact({ event })));
-async function read(api, sessionId, signal) {
-  const address = { kind: "session", sessionId },
-    maxMessages = 60;
-  let page;
-  for await (const frame of api.follow({ address, maxMessages }, signal)) {
-    if (frame.type === "snapshot") {
-      page = frame;
-      break;
-    }
-  }
-  if (!page) throw Error("缺少快照");
-  const throughSeq = page.cursor,
-    rows = [];
-  let beforeSeq = Infinity,
-    genesis = Infinity;
-  while (true) {
-    for (const record of page.records) {
+export function sessionCollector(cutoff) {
+  const rows = [];
+  let genesis = Infinity;
+  return {
+    add(record) {
       const { type, time } = record.event;
+      if (time >= cutoff) return;
       if (
         (type === "user/message" || type === "assistant/message") &&
         Number.isSafeInteger(time) &&
@@ -63,6 +52,29 @@ async function read(api, sessionId, signal) {
         genesis = Math.min(genesis, time);
       const usage = compact(record);
       if (usage) rows.push(usage);
+    },
+    finish() {
+      return { usage: calls(rows), genesis };
+    },
+  };
+}
+async function read(api, sessionId, signal, cutoff) {
+  const address = { kind: "session", sessionId },
+    maxMessages = 100;
+  let page;
+  for await (const frame of api.follow({ address, maxMessages }, signal)) {
+    if (frame.type === "snapshot") {
+      page = frame;
+      break;
+    }
+  }
+  if (!page) throw Error("缺少快照");
+  const throughSeq = page.cursor,
+    collector = sessionCollector(cutoff);
+  let beforeSeq = Infinity;
+  while (true) {
+    for (const record of page.records) {
+      collector.add(record);
     }
     if (!page.hasMore) break;
     const next = page.records[0]?.event.seq;
@@ -75,32 +87,48 @@ async function read(api, sessionId, signal) {
     if (!res.ok) throw res.error;
     page = res.value;
   }
-  return { usage: calls(rows), genesis };
+  return collector.finish();
 }
-export async function load(api, signal, progress) {
+export async function load(api, signal, progress, cutoff = Infinity) {
   const res = await api.list({}, signal);
   if (!res.ok) throw res.error;
-  const list = res.value.items.filter(
+  return collectSessions(res.value.items, signal, progress, (id) =>
+    read(api, id, signal, cutoff),
+  );
+}
+
+// The winner of a duplicate key must not depend on which worker finishes first.
+export async function collectSessions(items, signal, progress, readOne) {
+  const list = items.filter(
     (x) => !x.blank && x.origin !== "subagent" && x.origin !== "side",
   );
-  const all = [];
-  let genesis = Infinity,
+  const results = new Array(list.length);
+  let next = 0,
+    done = 0,
     failed = 0,
-    done = 0;
-  for (const item of list) {
-    signal.throwIfAborted();
-    try {
-      const session = await read(api, item.sessionId, signal);
-      genesis = Math.min(genesis, session.genesis);
-      all.push(...session.usage);
-    } catch {
+    genesis = Infinity;
+  async function worker() {
+    while (next < list.length) {
       signal.throwIfAborted();
-      failed++;
+      const i = next++;
+      try {
+        const session = await readOne(list[i].sessionId);
+        results[i] = session.usage;
+        genesis = Math.min(genesis, session.genesis);
+      } catch {
+        signal.throwIfAborted();
+        failed++;
+      }
+      signal.throwIfAborted();
+      progress(++done, list.length);
     }
-    progress(++done, list.length);
   }
+  await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+  const unique = new Map();
+  for (const batch of results)
+    for (const row of batch ?? []) unique.set(row.key, row);
   return {
-    all: [...new Map(all.map((row) => [row.key, row])).values()],
+    all: [...unique.values()],
     genesis: Number.isFinite(genesis) ? genesis : null,
     failed,
   };
@@ -109,7 +137,17 @@ const rank = (m) =>
   [...m].sort(
     (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
   );
-export function report(all, year, genesis = null) {
+export function report(all, year, genesis = null, zone) {
+  const clock =
+    zone &&
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+    });
   let firstUsage = Infinity;
   let total = 0,
     count = 0;
@@ -133,15 +171,21 @@ export function report(all, year, genesis = null) {
   for (const { time, tokens, model } of all) {
     const d = new Date(time);
     if (d.getTime() > 0) firstUsage = Math.min(firstUsage, d.getTime());
-    if (d.getFullYear() !== year) continue;
+    if (!Number.isFinite(d.getTime())) continue;
+    const parts =
+      clock &&
+      Object.fromEntries(
+        clock.formatToParts(d).map((p) => [p.type, Number(p.value)]),
+      );
+    if ((parts ? parts.year : d.getFullYear()) !== year) continue;
+    const month = parts ? parts.month - 1 : d.getMonth();
+    const date = parts ? parts.day : d.getDate();
     total += tokens;
     count++;
-    calendar[
-      (Date.UTC(year, d.getMonth(), d.getDate()) - jan) / dayMs
-    ].tokens += tokens;
-    add(days, d.getMonth() + 1 + "月" + d.getDate() + "日", tokens);
+    calendar[(Date.UTC(year, month, date) - jan) / dayMs].tokens += tokens;
+    add(days, month + 1 + "月" + date + "日", tokens);
     add(models, model, tokens);
-    add(hours, d.getHours(), 1);
+    add(hours, parts ? parts.hour : d.getHours(), 1);
   }
   if (!count) return null;
   const top = rank(models),

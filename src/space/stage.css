@@ -845,6 +845,7 @@ main[data-scene="poster"] #overlay {
   }
 }
 #enter,
+#rescan,
 #edit-user {
   position: absolute;
   z-index: 2;

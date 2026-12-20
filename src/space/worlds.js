@@ -1,3 +1,5 @@
+import { terminalText, rowHeight } from "./terminal-text.js";
+import { paintRescan } from "../rescan.js";
 import { drawGlass, makeTitle, phosphor, titleEditBox } from "./title.js";
 import { makeSun } from "./sun.js";
 import * as T from "three";
@@ -119,13 +121,15 @@ export function makeTerminal({
     zoom = 0;
   function frame(t, dt, mouse, closing = false) {
     const dim = closing ? 0 : zoom;
+    // Match the fixed loading camera at the far end of the rescan move.
+    const sway = boot.confirm ? 0 : 1;
     const distance = closing
       ? Math.max(6.8, 7.4 / camera.aspect)
       : Math.max(6.55, 7.42 / camera.aspect);
     const close = Math.max(4.58, 6.05 / camera.aspect);
     camera.position.set(
-      (mouse.x * 0.5 + (closing ? 0 : 0.72)) * (1 - dim),
-      0.23 + (0.52 + mouse.y * 0.38) * (1 - dim),
+      (mouse.x * sway * 0.5 + (closing ? 0 : 0.72)) * (1 - dim),
+      0.23 + (0.52 + mouse.y * sway * 0.38) * (1 - dim),
       distance + (close - distance) * dim,
     );
     camera.lookAt(0, closing ? -0.32 : -0.15 + 0.38 * dim, 0);
@@ -133,9 +137,19 @@ export function makeTerminal({
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     const { report, seen, count, failed } = boot;
     const step = Math.min(100, Math.floor((100 * boot.compile) / 2));
-    const blocks = Math.min(14, Math.floor(boot.age * 16));
+    const blocks = boot.hit
+      ? 14
+      : Math.floor(14 * (report ? 1 : seen / Math.max(count || 1, seen)));
     const ready = !!report && step === 100;
     const blink = Math.floor(t * 2) % 2;
+    if (boot.confirm && !boot.confirm.returning && boot.push === 0) {
+      const key = "confirm/" + boot.confirm.choice + "/" + blink;
+      if (last === key) return;
+      last = key;
+      paintRescan(c, boot.confirm, blink);
+      screen.needsUpdate = true;
+      return;
+    }
     if (boot.needName) {
       const shown = boot.nameDraft || "";
       const cursorOn = Math.floor(t * 2) % 2 === 0;
@@ -167,23 +181,29 @@ export function makeTerminal({
       c.fillStyle = boot.account ? "#8adbad" : "#8a95a4";
       c.fillText(
         boot.account
-          ? "DSH 账号: " + boot.account
-          : "输入名字（中文 / English）后按 Enter 进入",
+          ? "DSH account: " + boot.account
+          : "Enter your display name.",
         72,
         492,
         880,
       );
       c.fillStyle = "#8a95a4";
-      c.fillText("Enter 确认 · 留空或输入 admin 使用默认用户", 72, 546, 880);
+      c.fillText(
+        "Press Enter to continue. Leave blank for admin.",
+        72,
+        546,
+        880,
+      );
       screen.needsUpdate = true;
       return;
     }
-    const title = !closing && zoom > 0.38;
+    const title = !closing && (boot.confirm || zoom > 0.38);
     const key = title
       ? "title" +
         report.year +
         boot.font +
         boot.hot +
+        String(boot.scanHot) +
         boot.user +
         (boot.editHot ? "e" : "") +
         (zoom === 1)
@@ -192,6 +212,8 @@ export function makeTerminal({
           boot.hot,
           step,
           blocks,
+          boot.age < 0.9,
+          boot.hit,
           blink,
           seen,
           count,
@@ -212,6 +234,7 @@ export function makeTerminal({
         closing,
         boot.user,
         boot.editHot,
+        boot.scanHot,
       );
       screen.needsUpdate = true;
       return;
@@ -239,16 +262,8 @@ export function makeTerminal({
     } else {
       c.shadowBlur = 0;
       drawGlass(c);
-      const lime = "#d3e77e",
-        white = "#dae0ea",
-        grey = "#8a95a4",
-        mint = "#8adbad";
-      function line(text, x, y, color = white, width = 880, size = 39) {
-        c.font = size + "px DshVT, monospace";
-        c.fillStyle = color;
-        c.fillText(text, x, y, width);
-      }
-      if (blocks < 14) {
+      const { line, prompt, lime, white, grey, mint } = terminalText(c);
+      if (!boot.hit && boot.age < 0.9) {
         c.textAlign = "center";
         line(">_", 512, 335, lime, 200, 166);
         for (let j = 0; j < 14; j++) {
@@ -258,19 +273,7 @@ export function makeTerminal({
         line("DEEPSEEK HARNESS", 512, 458, white, 480, 42);
         c.textAlign = "left";
       } else {
-        line("DeepSeek Harness  /  local terminal", 72, 81, grey);
-        const who = boot.user ? boot.user + "@dsh" : "admin@dsh";
-        c.font = "39px DshVT, monospace";
-        const whoW = Math.min(c.measureText(who).width, 360);
-        line(who, 72, 119, mint, 360);
-        line("~", 72 + whoW + 12, 119, "#8ca8ef");
-        line(
-          "% dsh-universe " + (report?.year ?? ""),
-          72 + whoW + 52,
-          119,
-          white,
-          Math.max(180, 828 - whoW),
-        );
+        prompt(boot.user, report?.year ?? "");
         line(
           boot.user
             ? boot.user + "  /  your year on DeepSeek Harness"
@@ -292,7 +295,7 @@ export function makeTerminal({
           );
         } else {
           line(
-            report ? "* compiling your universe" : "* reading sessions",
+            boot.hit ? "* verifying local cache" : "* reading sessions",
             72,
             252,
             white,
@@ -304,11 +307,16 @@ export function makeTerminal({
           c.fillRect(
             499,
             224,
-            302 * (report ? step / 100 : seen / Math.max(count || 1, seen)),
+            302 *
+              (boot.hit
+                ? step / 100
+                : report
+                  ? 1
+                  : seen / Math.max(count || 1, seen)),
             32,
           );
           line(
-            report ? step + "%" : seen + "/" + (count ?? "?"),
+            boot.hit ? step + "%" : seen + "/" + (count ?? "?"),
             832,
             252,
             grey,
@@ -316,18 +324,26 @@ export function makeTerminal({
           );
         }
         if (report) {
+          const peakDay = report.calendar.find(
+            (d) => d.label === report.peak[0],
+          );
+          const peakDate = new Intl.DateTimeFormat("en-US", {
+            month: "short",
+            day: "numeric",
+            timeZone: "UTC",
+          }).format(Date.UTC(report.year, 0, peakDay.index + 1));
           const rows = [
             ["reading usage", report.count + " records"],
             ["mapping models", report.top.length + " models"],
             ["counting tokens", fmt(report.total) + " tokens"],
             ["tracing activity", report.days + " active days"],
-            ["finding your rhythm", "peak " + report.peak[0]],
+            ["finding your rhythm", "peak " + peakDate],
             ["packing achievements", report.cards.length + " cards"],
             ["building your galaxies", "3 galaxies"],
           ];
           const complete = Math.floor((step * rows.length) / 100);
           rows.slice(0, complete + 1).forEach(([name, value], j) => {
-            const y = 316 + j * 39,
+            const y = 316 + j * rowHeight,
               done = j < complete;
             line(done ? "✓" : "*", 93, y, done ? mint : lime);
             line(name, 132, y, done ? grey : white, 445);
@@ -355,9 +371,21 @@ export function makeTerminal({
   }
   function approach(dt) {
     boot.age += dt;
-    boot.compile =
-      boot.report && boot.age >= 0.9 ? (boot.compile || 0) + dt : 0;
-    if (boot.compile >= 2.7) boot.push = Math.min(1, boot.push + dt / 1.12);
+    if (boot.confirm) {
+      const delta = dt / 0.85;
+      boot.push = boot.confirm.returning
+        ? Math.min(1, boot.push + delta)
+        : Math.max(0, boot.push - delta);
+      zoom = smooth(boot.push);
+      return false;
+    }
+    boot.compile = boot.hit
+      ? boot.age
+      : boot.report && boot.age >= 0.9
+        ? Math.max(2, boot.compile || 0) + dt
+        : 0;
+    if (boot.report && boot.compile >= (boot.hit ? 2.15 : 2.7))
+      boot.push = Math.min(1, boot.push + dt / 1.12);
     zoom = smooth(boot.push);
     return boot.push === 1;
   }
@@ -385,7 +413,7 @@ export function makeTerminal({
     node.style.left = (1 + center.x) * 50 + "%";
     node.style.top = (1 - center.y) * 50 + "%";
     node.style.width = Math.max(80, w) + "px";
-    node.style.height = Math.max(50, h) + "px";
+    node.style.height = (node.id === "rescan" ? h : Math.max(50, h)) + "px";
     return { w, h };
   }
   function align(button, viewport) {

@@ -1,5 +1,5 @@
 import { mount } from "./story.js";
-import { load } from "./data.js";
+import { snapshot } from "./cache.js";
 const id = "dsh-open-universe";
 const panel = "open-universe";
 window.__ModuleLoader__.load({
@@ -68,8 +68,8 @@ window.__ModuleLoader__.load({
             () =>
               mount(
                 ref.current,
-                (signal, progress) =>
-                  load(ctx.remote.session, signal, progress),
+                (signal, progress, force) =>
+                  snapshot(ctx.remote.session, signal, progress, force),
                 fetchAccount,
               ),
             [],
