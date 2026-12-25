@@ -84,8 +84,9 @@ jobs:
             404) npm publish ./dsh-open-universe.tgz --ignore-scripts --access public --tag latest ;;
             *) echo "npm registry returned HTTP $status" >&2; exit 1 ;;
           esac
-          for delay in 0 5 10 20 30 60; do
-            sleep "$delay"
+          # npm can acknowledge a signed upload several minutes before it is public.
+          for attempt in {0..20}; do
+            if (( attempt > 0 )); then sleep 30; fi
             if curl -fsS "${NPM_CONFIG_REGISTRY}dsh-open-universe/latest" |
               jq -e --arg version "${GITHUB_REF_NAME#v}" --arg hash "$EXPECTED" '.version == $version and .dist.integrity == $hash'; then
               exit 0
