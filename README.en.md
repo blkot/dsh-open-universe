@@ -39,7 +39,11 @@ These screenshots show the plugin running with sample data.
 | If every token were a person, how many New York Cities would they fill? | Each column marks a day. Pick an active date or jump to your busiest day. |
 | **Silver pack** | **Annual collection** |
 | ![Sealed pack at the observatory](docs/screenshots/pack.jpg) | ![Three annual cards with a foil finish on the last](docs/screenshots/cards.jpg) |
-| Use the three dots to explore in any order. View both boards and one active date to unlock the pack. | Click or drag to open. Save a single card, the collection, or a landscape or portrait PNG with your stats and all three cards. |
+| Drag from either edge at any height. The tear follows your finger or cursor and finishes when you let go. You can also click to open the pack. | Reveal the cards one at a time. Save a single card, the collection, or a landscape or portrait PNG with your stats and all three cards. |
+
+**Want to skip ahead?** Use the navigation dots to jump to Annual Orbit. Visit your busiest day, return to the map and head back to the observatory to collect your pack.
+
+**Listen in.** The original score starts on your first click or keypress and opens up as you leave the terminal. The foil rustles as you drag, and a chime marks the final card. Mute sound in the upper right. The plugin remembers your preference locally and plays all audio offline.
 
 **Three cards from a set of 24.** Model preferences, time of day and activity patterns each select one of eight cards. Your cards can change as the year unfolds. The reveal order stays the same as long as the year and earliest visible message timestamp stay the same. Any series can land the final foil slot.
 
