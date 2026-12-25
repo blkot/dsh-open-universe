@@ -170,34 +170,34 @@ gl_FragColor=vec4(color,1.);
   const pieces = [];
   const nx = 132;
   let direction = 1,
-    pull = 0;
-  const seam = [],
-    projected = new T.Vector3();
+    lastColumn = 0,
+    pivotY = 0;
+  const path = new Float32Array(nx + 1).fill(0.815);
+  const cut = new Float32Array(nx + 1);
+  const plane = new T.Plane(new T.Vector3(0, 0, 1), -0.13);
+  const localRay = new T.Ray(),
+    inverse = new T.Matrix4(),
+    point = new T.Vector3();
   const lifts = new Float32Array(nx + 1);
   for (const top of [false, true])
     for (const back of [false, true]) {
-      const ny = top ? 26 : 92,
+      const ny = 92,
         geo = new T.PlaneGeometry(1, 1, nx, ny),
         p = geo.attributes.position,
         uv = geo.attributes.uv;
       const mesh = new T.Mesh(geo, foil);
       mesh.frustumCulled = false;
       bag.add(mesh);
-      const original = [];
-      for (let j = 0; j <= ny; j++)
-        for (let i = 0; i <= nx; i++) {
-          let k = j * (nx + 1) + i,
-            u = i / nx,
-            x = u - 0.5,
-            tear =
-              0.815 +
-              0.012 * Math.sin(7 * u) +
-              0.004 * Math.sin(i * 47) +
-              0.002 * Math.cos(i * 18),
-            v = top ? lerp(1, tear, j / ny) : tear * (1 - j / ny),
+      const original = new Float32Array(p.count * 3);
+      function updateColumn(i) {
+        const u = i / nx,
+          x = u - 0.5,
+          edge = 0.5 - Math.abs(x);
+        for (let j = 0; j <= ny; j++) {
+          const k = j * (nx + 1) + i,
+            v = top ? lerp(1, cut[i], j / ny) : cut[i] * (1 - j / ny),
             y = v - 0.5,
-            d = Math.min(v, 1 - v),
-            edge = 0.5 - Math.abs(x);
+            d = Math.min(v, 1 - v);
           let z =
             0.022 +
             0.147 *
@@ -215,17 +215,10 @@ gl_FragColor=vec4(color,1.);
           if (d < 0.05)
             z = 0.018 + 0.003 * Math.cos(x * 129) + 0.003 * Math.sin(31 * x);
           uv.setXY(k, u, v);
-          original.push([
-            x * 2.48 * (1 - 0.025 * Math.sin(v * Math.PI)),
-            y * 3.83 + 0.006 * Math.cos(x * 21),
-            back ? -z : z,
-            u,
-            v,
-          ]);
+          original[3 * k] = x * 2.48 * (1 - 0.025 * Math.sin(v * Math.PI));
+          original[3 * k + 1] = y * 3.83 + 0.006 * Math.cos(x * 21);
+          original[3 * k + 2] = back ? -z : z;
         }
-      if (!top && !back) {
-        for (const [x, y, z] of original.slice(0, nx + 1))
-          seam.push(new T.Vector3(x, y, z));
       }
       if (back) {
         const a = geo.index.array;
@@ -235,7 +228,7 @@ gl_FragColor=vec4(color,1.);
           a[i + 2] = m;
         }
       }
-      pieces.push({ mesh, top, p, original });
+      pieces.push({ mesh, top, p, uv, original, updateColumn });
     }
   function fold(t) {
     // Keep the unbroken part welded. The wrapper only flies off after release.
@@ -244,38 +237,63 @@ gl_FragColor=vec4(color,1.);
       const distance = direction > 0 ? i / nx : 1 - i / nx;
       lifts[i] = smooth((progress * 1.16 - distance) / 0.16);
     }
-    const f = ease((t - 0.44) / 0.66),
+    let dirty = false;
+    for (let i = 0; i <= nx; i++) {
+      const height = Math.fround(
+        clamp(
+          path[i] + 0.004 * Math.sin(i * 47) + 0.002 * Math.cos(i * 18),
+          0.001,
+          0.999,
+        ),
+      );
+      if (cut[i] === height) continue;
+      cut[i] = height;
+      for (const part of pieces) part.updateColumn(i);
+      dirty = true;
+    }
+    // Rotate the loose sheet about the cut, with its upper edge coming
+    // towards the viewer. Gravity carries both pieces below the frame.
+    const f = clamp((t - 0.44) / 0.85),
+      angle = 2.65 * smooth(f * 1.25),
       fall = clamp((t - 0.43) / 0.74) ** 2;
-    for (let { mesh, top, p, original } of pieces) {
+    for (let { mesh, top, p, uv, original } of pieces) {
+      if (dirty) uv.needsUpdate = true;
       mesh.position.set(
-        top ? direction * f * 3.9 : fall * -0.34,
-        top ? 0.48 * f - 2.3 * f ** 4 : -fall * 5.6,
-        top ? f * 0.85 : 0,
+        top ? direction * f * 0.52 : fall * -0.34,
+        top
+          ? pivotY * (1 - Math.cos(angle)) - f * f * (viewH + 3)
+          : -fall * (viewH + 1),
+        top ? 1.9 * f - pivotY * Math.sin(angle) : -fall,
       );
       mesh.rotation.set(
-        top ? -f * 1.8 : fall * 0.24,
-        top ? direction * f * 0.54 : 0,
-        top ? -direction * f * 0.95 : fall * 0.2,
+        top ? angle : fall * 0.24,
+        top ? direction * f * 0.21 : 0,
+        top ? -direction * f * 0.32 : fall * 0.2,
       );
-      for (let k = 0; k < original.length; k++) {
-        const [x, y, z, u, v] = original[k],
-          lift = lifts[k % (nx + 1)],
-          wave = Math.sin(Math.PI * lift) * Math.exp(-Math.abs(0.844 - v) * 12);
+      for (let k = 0; k < p.count; k++) {
+        const col = k % (nx + 1),
+          x = original[3 * k],
+          y = original[3 * k + 1],
+          z = original[3 * k + 2],
+          u = col / nx,
+          v = uv.getY(k),
+          lift = lifts[col],
+          edgeWeight = Math.exp(-Math.abs(cut[col] - v) * 10),
+          wave = Math.sin(Math.PI * lift) * edgeWeight;
         const curl = top ? lift * (direction > 0 ? 1 - u : u) : 0;
         p.setXYZ(
           k,
           x + direction * 0.23 * curl,
           y +
             (top ? 0.18 : -0.085) * wave +
-            (top ? 0.26 : -0.12) * lift * Math.exp(-Math.abs(0.82 - v) * 10) +
-            (0.15 + pull) * curl,
+            (top ? 0.26 : -0.12) * lift * edgeWeight +
+            0.19 * curl,
           z + 0.13 * wave + curl * (0.37 + 0.18 * Math.sin(5 * u + f * 4)),
         );
       }
       p.needsUpdate = true;
     }
   }
-  fold(0);
 
   const cards = [],
     faces = [];
@@ -513,7 +531,8 @@ gl_FragColor=vec4(col,1.);
     clock = t;
     burst.clear();
     armed = holding = foldPending = false;
-    tear = pull = 0;
+    tear = 0;
+    path.fill(0.815);
     direction = 1;
     current = 0;
     selected = -1;
@@ -522,6 +541,7 @@ gl_FragColor=vec4(col,1.);
   }
   function open() {
     holding = false;
+    pivotY = 3.83 * (path.reduce((sum, h) => sum + h, 0) / path.length - 0.5);
     from = tear;
     change("open");
   }
@@ -609,7 +629,7 @@ gl_FragColor=vec4(col,1.);
       for (let { m, x, v, a } of flecks) {
         m.position.set(
           x * (0.9 + spark * 3.3),
-          1.13 + spark * v - spark * spark * 5.5,
+          (opening ? pivotY : 1.13) + spark * v - spark * spark * 5.5,
           a + 0.42 + spark,
         );
         m.rotation.set(v * spark, 8 * spark, x * 25);
@@ -729,35 +749,50 @@ gl_FragColor=vec4(col,1.);
     animatePack(t, dt);
     burst.paint(t);
   }
-  // Project the original seam, not the curling flap. Freeze the bag pose
-  // during a grab so the hit coordinates never chase the pointer.
-  function seamAt(pointer) {
+  // Work in the resting wrapper's local coordinates, independent of the
+  // bending foil. Both sides share the same cut and retain their printed UVs.
+  function locate(pointer) {
     bag.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
-    let low = 0,
-      high = nx;
-    const project = (i) =>
-      projected.copy(seam[i]).applyMatrix4(bag.matrixWorld).project(camera);
-    while (high - low > 1) {
-      const mid = (low + high) >> 1;
-      if (project(mid).x < pointer.x) low = mid;
-      else high = mid;
-    }
-    const x = project(low).x;
-    const fraction = clamp((pointer.x - x) / (project(high).x - x));
-    return (low + fraction) / nx;
+    ray.setFromCamera(pointer, camera);
+    localRay.copy(ray.ray).applyMatrix4(inverse.copy(bag.matrixWorld));
+    if (!localRay.intersectPlane(plane, point)) return lastColumn;
+    point.y = clamp(point.y / 3.83 + 0.5);
+    return Math.round(
+      nx *
+        clamp(
+          0.5 + point.x / (2.48 * (1 - 0.025 * Math.sin(point.y * Math.PI))),
+        ),
+    );
   }
   function grab(pointer) {
     if (state !== "sealed") return;
     holding = true;
-    direction = seamAt(pointer) < 0.5 ? 1 : -1;
+    lastColumn = locate(pointer);
+    direction = lastColumn < nx / 2 ? 1 : -1;
+    path.fill(point.y);
     drag(pointer);
   }
   function drag(pointer) {
     if (!holding || state !== "sealed") return;
-    const u = seamAt(pointer);
-    const distance = direction > 0 ? u : 1 - u;
-    pull = clamp((pointer.y - projected.y) * viewH * 0.5, -0.22, 0.58);
+    const column = locate(pointer);
+    const span = Math.abs(column - lastColumn),
+      step = Math.sign(column - lastColumn);
+    const startHeight = path[lastColumn];
+    for (let j = 1; j < span; j++)
+      path[lastColumn + j * step] = lerp(startHeight, point.y, j / span);
+    path[column] = point.y;
+    lastColumn = column;
+    // Extend the recent tangent into untouched foil for a continuous release.
+    const behind = clamp(column - direction * 12, 0, nx);
+    const slope = clamp(
+      (point.y - path[behind]) / Math.max(1, Math.abs(column - behind)),
+      -0.009,
+      0.009,
+    );
+    for (let i = column + direction; i >= 0 && i <= nx; i += direction)
+      path[i] = clamp(point.y + slope * Math.abs(i - column), 0, 1);
+    const distance = direction > 0 ? column / nx : 1 - column / nx;
     tear = (0.42 * (distance + 0.08)) / 1.16;
     // Coalesce high-frequency pointer events into one mesh update per frame.
     foldPending = true;
