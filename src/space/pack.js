@@ -178,6 +178,27 @@ gl_FragColor=vec4(color,1.);
   const localRay = new T.Ray(),
     inverse = new T.Matrix4(),
     point = new T.Vector3();
+  function foilDepth(u, v) {
+    const x = u - 0.5,
+      y = v - 0.5,
+      d = Math.min(v, 1 - v),
+      edge = 0.5 - Math.abs(x);
+    let z =
+      0.022 +
+      0.147 * Math.pow(Math.sin(Math.PI * u), 0.32) * smooth((d - 0.047) * 12);
+    const soft = Math.exp(-edge * 15) + Math.exp(-Math.abs(d - 0.06) * 13);
+    z +=
+      0.008 * Math.cos(13 * x + 7 * y) +
+      0.005 * Math.sin(24 * x - 11 * y) +
+      soft *
+        (0.008 * Math.sin(41 * x + 9 * Math.sin(7 * y)) +
+          0.006 * Math.sin(83 * x + 28 * y) +
+          0.004 * Math.cos(61 * y + 29 * x));
+    if (d < 0.05)
+      z = 0.018 + 0.003 * Math.cos(x * 129) + 0.003 * Math.sin(31 * x);
+
+    return z;
+  }
   const lifts = new Float32Array(nx + 1);
   for (const top of [false, true])
     for (const back of [false, true]) {
@@ -191,32 +212,15 @@ gl_FragColor=vec4(color,1.);
       const original = new Float32Array(p.count * 3);
       function updateColumn(i) {
         const u = i / nx,
-          x = u - 0.5,
-          edge = 0.5 - Math.abs(x);
+          x = u - 0.5;
         for (let j = 0; j <= ny; j++) {
           const k = j * (nx + 1) + i,
             v = top ? lerp(1, cut[i], j / ny) : cut[i] * (1 - j / ny),
-            y = v - 0.5,
-            d = Math.min(v, 1 - v);
-          let z =
-            0.022 +
-            0.147 *
-              Math.pow(Math.sin(Math.PI * u), 0.32) *
-              smooth((d - 0.047) * 12);
-          const soft =
-            Math.exp(-edge * 15) + Math.exp(-Math.abs(d - 0.06) * 13);
-          z +=
-            0.008 * Math.cos(13 * x + 7 * y) +
-            0.005 * Math.sin(24 * x - 11 * y) +
-            soft *
-              (0.008 * Math.sin(41 * x + 9 * Math.sin(7 * y)) +
-                0.006 * Math.sin(83 * x + 28 * y) +
-                0.004 * Math.cos(61 * y + 29 * x));
-          if (d < 0.05)
-            z = 0.018 + 0.003 * Math.cos(x * 129) + 0.003 * Math.sin(31 * x);
+            y = v - 0.5;
+          const z = foilDepth(u, v);
           uv.setXY(k, u, v);
           original[3 * k] = x * 2.48 * (1 - 0.025 * Math.sin(v * Math.PI));
-          original[3 * k + 1] = y * 3.83 + 0.006 * Math.cos(x * 21);
+          original[3 * k + 1] = y * 3.83;
           original[3 * k + 2] = back ? -z : z;
         }
       }
@@ -232,20 +236,15 @@ gl_FragColor=vec4(color,1.);
     }
   function fold(t) {
     // Keep the unbroken part welded. The wrapper only flies off after release.
-    const progress = clamp(t / 0.42);
+    // While dragging, only vertices behind the cursor can separate.
+    const front = (t / 0.42) * 1.08;
     for (let i = 0; i <= nx; i++) {
       const distance = direction > 0 ? i / nx : 1 - i / nx;
-      lifts[i] = smooth((progress * 1.16 - distance) / 0.16);
+      lifts[i] = smooth((front - distance) / 0.08);
     }
     let dirty = false;
     for (let i = 0; i <= nx; i++) {
-      const height = Math.fround(
-        clamp(
-          path[i] + 0.004 * Math.sin(i * 47) + 0.002 * Math.cos(i * 18),
-          0.001,
-          0.999,
-        ),
-      );
+      const height = Math.fround(clamp(path[i], 0.001, 0.999));
       if (cut[i] === height) continue;
       cut[i] = height;
       for (const part of pieces) part.updateColumn(i);
@@ -278,17 +277,13 @@ gl_FragColor=vec4(color,1.);
           u = col / nx,
           v = uv.getY(k),
           lift = lifts[col],
-          edgeWeight = Math.exp(-Math.abs(cut[col] - v) * 10),
-          wave = Math.sin(Math.PI * lift) * edgeWeight;
+          edgeWeight = Math.exp(-Math.abs(cut[col] - v) * 10);
         const curl = top ? lift * (direction > 0 ? 1 - u : u) : 0;
         p.setXYZ(
           k,
-          x + direction * 0.23 * curl,
-          y +
-            (top ? 0.18 : -0.085) * wave +
-            (top ? 0.26 : -0.12) * lift * edgeWeight +
-            0.19 * curl,
-          z + 0.13 * wave + curl * (0.37 + 0.18 * Math.sin(5 * u + f * 4)),
+          x - direction * 0.04 * curl,
+          y + (top ? 0.23 : -0.065) * lift * edgeWeight + 0.12 * curl,
+          z + curl * (0.24 + 0.12 * f),
         );
       }
       p.needsUpdate = true;
@@ -540,9 +535,10 @@ gl_FragColor=vec4(col,1.);
     change("sealed");
   }
   function open() {
+    const manual = holding;
     holding = false;
     pivotY = 3.83 * (path.reduce((sum, h) => sum + h, 0) / path.length - 0.5);
-    from = tear;
+    from = Math.max(tear, manual ? 0.0001 : 0);
     change("open");
   }
   function next() {
@@ -755,15 +751,19 @@ gl_FragColor=vec4(col,1.);
     bag.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
     ray.setFromCamera(pointer, camera);
-    localRay.copy(ray.ray).applyMatrix4(inverse.copy(bag.matrixWorld));
-    if (!localRay.intersectPlane(plane, point)) return lastColumn;
-    point.y = clamp(point.y / 3.83 + 0.5);
-    return Math.round(
-      nx *
-        clamp(
-          0.5 + point.x / (2.48 * (1 - 0.025 * Math.sin(point.y * Math.PI))),
-        ),
-    );
+    localRay.copy(ray.ray).applyMatrix4(inverse.copy(bag.matrixWorld).invert());
+    // Refine the hit against the same curved front surface used by the mesh.
+    let u = 0.5;
+    plane.constant = -0.13;
+    for (let i = 0; i < 4; i++) {
+      if (!localRay.intersectPlane(plane, point)) return lastColumn;
+      point.y = clamp(point.y / 3.83 + 0.5);
+      u = clamp(
+        0.5 + point.x / (2.48 * (1 - 0.025 * Math.sin(point.y * Math.PI))),
+      );
+      plane.constant = -foilDepth(u, point.y);
+    }
+    return Math.round(nx * u);
   }
   function grab(pointer) {
     if (state !== "sealed") return;
@@ -793,7 +793,7 @@ gl_FragColor=vec4(col,1.);
     for (let i = column + direction; i >= 0 && i <= nx; i += direction)
       path[i] = clamp(point.y + slope * Math.abs(i - column), 0, 1);
     const distance = direction > 0 ? column / nx : 1 - column / nx;
-    tear = (0.42 * (distance + 0.08)) / 1.16;
+    tear = (0.42 * distance) / 1.08;
     // Coalesce high-frequency pointer events into one mesh update per frame.
     foldPending = true;
   }
