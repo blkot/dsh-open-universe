@@ -206,7 +206,7 @@ export function soundscape(root, host) {
       )
         return;
       unlock();
-      if (e.key === "Enter" || e.key === "ArrowRight") play("click", 0.36);
+      if (e.key === "Enter" || e.key === "ArrowRight") play("click", 0.18);
     },
     { capture: true, signal },
   );
@@ -214,7 +214,7 @@ export function soundscape(root, host) {
     "click",
     (e) => {
       if (e.target.closest("button") && !button?.contains(e.target))
-        play("click", 0.44);
+        play("click", 0.22);
     },
     { capture: true, signal },
   );
