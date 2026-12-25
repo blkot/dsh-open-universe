@@ -118,7 +118,7 @@ export function makePack({
     line(74, 1310, 948, 1310);
     text("年度宇宙", 76, 1400, 66);
     text("ANNUAL ARCHIVE     •     NO. 026", 78, 1454, 24);
-    for (let x = 592; x < 949;) {
+    for (let x = 592; x < 949; ) {
       const d = rand() * 10 + 2;
       c.fillRect(x, 1352, d, 84);
       x += d + rand() * 8 + 2;
@@ -168,10 +168,15 @@ gl_FragColor=vec4(color,1.);
 }`,
   });
   const pieces = [];
+  const nx = 132;
+  let direction = 1,
+    pull = 0;
+  const seam = [],
+    projected = new T.Vector3();
+  const lifts = new Float32Array(nx + 1);
   for (const top of [false, true])
     for (const back of [false, true]) {
-      const nx = 132,
-        ny = top ? 26 : 92,
+      const ny = top ? 26 : 92,
         geo = new T.PlaneGeometry(1, 1, nx, ny),
         p = geo.attributes.position,
         uv = geo.attributes.uv;
@@ -218,6 +223,10 @@ gl_FragColor=vec4(color,1.);
             v,
           ]);
         }
+      if (!top && !back) {
+        for (const [x, y, z] of original.slice(0, nx + 1))
+          seam.push(new T.Vector3(x, y, z));
+      }
       if (back) {
         const a = geo.index.array;
         for (let i = 0; i < a.length; i += 3) {
@@ -229,32 +238,38 @@ gl_FragColor=vec4(color,1.);
       pieces.push({ mesh, top, p, original });
     }
   function fold(t) {
+    // Keep the unbroken part welded. The wrapper only flies off after release.
+    const progress = clamp(t / 0.42);
+    for (let i = 0; i <= nx; i++) {
+      const distance = direction > 0 ? i / nx : 1 - i / nx;
+      lifts[i] = smooth((progress * 1.16 - distance) / 0.16);
+    }
     const f = ease((t - 0.44) / 0.66),
       fall = clamp((t - 0.43) / 0.74) ** 2;
     for (let { mesh, top, p, original } of pieces) {
       mesh.position.set(
-        top ? f * 3.9 : fall * -0.34,
+        top ? direction * f * 3.9 : fall * -0.34,
         top ? 0.48 * f - 2.3 * f ** 4 : -fall * 5.6,
         top ? f * 0.85 : 0,
       );
       mesh.rotation.set(
         top ? -f * 1.8 : fall * 0.24,
-        top ? f * 0.54 : 0,
-        top ? -f * 0.95 : fall * 0.2,
+        top ? direction * f * 0.54 : 0,
+        top ? -direction * f * 0.95 : fall * 0.2,
       );
       for (let k = 0; k < original.length; k++) {
         const [x, y, z, u, v] = original[k],
-          lift = smooth((t * 2.18 - u * 0.78) / 0.5),
+          lift = lifts[k % (nx + 1)],
           wave = Math.sin(Math.PI * lift) * Math.exp(-Math.abs(0.844 - v) * 12);
-        const curl = top ? lift * (1 - u) : 0;
+        const curl = top ? lift * (direction > 0 ? 1 - u : u) : 0;
         p.setXYZ(
           k,
-          x + 0.28 * curl,
+          x + direction * 0.23 * curl,
           y +
             (top ? 0.18 : -0.085) * wave +
-            (top ? 0.26 : -0.12) * lift * Math.exp(-Math.abs(0.82 - v) * 10) -
-            0.35 * curl,
-          z + 0.13 * wave + curl * 0.47 * Math.sin(5 * u + f * 4),
+            (top ? 0.26 : -0.12) * lift * Math.exp(-Math.abs(0.82 - v) * 10) +
+            (0.15 + pull) * curl,
+          z + 0.13 * wave + curl * (0.37 + 0.18 * Math.sin(5 * u + f * 4)),
         );
       }
       p.needsUpdate = true;
@@ -406,7 +421,8 @@ gl_FragColor=vec4(col,1.);
   const mouse = new T.Vector2(),
     burst = foilBurst(viewport),
     ray = new T.Raycaster();
-  let armed = false,
+  let foldPending = false,
+    armed = false,
     holding = false;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function resize() {
@@ -496,14 +512,16 @@ gl_FragColor=vec4(col,1.);
   function enter(t) {
     clock = t;
     burst.clear();
-    armed = holding = false;
-    tear = 0;
+    armed = holding = foldPending = false;
+    tear = pull = 0;
+    direction = 1;
     current = 0;
     selected = -1;
     fold(0);
     change("sealed");
   }
   function open() {
+    holding = false;
     from = tear;
     change("open");
   }
@@ -535,8 +553,12 @@ gl_FragColor=vec4(col,1.);
       state === "sealed" && !holding ? clamp(k / 1.46) : 1;
     const opening = state === "open";
     bag.visible = state === "sealed" || opening;
-    if (state === "sealed") {
-      let intro = holding ? 1 : smooth(k / 1.46);
+    if (holding && foldPending) {
+      fold(tear);
+      foldPending = false;
+    }
+    if (state === "sealed" && !holding) {
+      const intro = smooth(k / 1.46);
       bag.position.set(
         0,
         Math.sin(t * 1.58) * 0.044 + (1 - intro) * 1.08,
@@ -549,18 +571,25 @@ gl_FragColor=vec4(col,1.);
           Math.sin(intro * Math.PI) * 0.52,
         0.035 * Math.sin(t * 1.3) - 0.16 * (1 - intro),
       );
-      if (!holding && tear > 0) {
+      if (tear > 0) {
         tear = Math.max(0, tear - dt * 1.6);
         fold(tear);
       }
     }
     if (opening) {
-      tear = from + k;
+      // A manual release rapidly finishes the remaining seal, then rejoins
+      // the existing card reveal timeline. Click/keyboard retain the full intro.
+      tear =
+        from > 0
+          ? k < 0.12
+            ? lerp(from, 0.44, ease(k / 0.12))
+            : 0.44 + k - 0.12
+          : k;
       fold(tear);
       bag.rotation.y *= 0.89;
       bag.rotation.x *= 0.89;
       bag.rotation.z *= 0.89;
-      bag.position.set(0, 0, 0);
+      bag.position.y *= Math.exp(-12 * dt);
       if (tear > 1.66) change("read");
     }
     if (armed && state === "next" && age >= 0.22) {
@@ -700,18 +729,44 @@ gl_FragColor=vec4(col,1.);
     animatePack(t, dt);
     burst.paint(t);
   }
-  function drag(dx) {
-    if (state === "sealed") {
-      holding = true;
-      tear =
-        clamp(Math.abs(dx) / ((viewport.clientWidth * 2.48) / viewW)) * 0.57;
-      fold(tear);
+  // Project the original seam, not the curling flap. Freeze the bag pose
+  // during a grab so the hit coordinates never chase the pointer.
+  function seamAt(pointer) {
+    bag.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld();
+    let low = 0,
+      high = nx;
+    const project = (i) =>
+      projected.copy(seam[i]).applyMatrix4(bag.matrixWorld).project(camera);
+    while (high - low > 1) {
+      const mid = (low + high) >> 1;
+      if (project(mid).x < pointer.x) low = mid;
+      else high = mid;
     }
+    const x = project(low).x;
+    const fraction = clamp((pointer.x - x) / (project(high).x - x));
+    return (low + fraction) / nx;
+  }
+  function grab(pointer) {
+    if (state !== "sealed") return;
+    holding = true;
+    direction = seamAt(pointer) < 0.5 ? 1 : -1;
+    drag(pointer);
+  }
+  function drag(pointer) {
+    if (!holding || state !== "sealed") return;
+    const u = seamAt(pointer);
+    const distance = direction > 0 ? u : 1 - u;
+    pull = clamp((pointer.y - projected.y) * viewH * 0.5, -0.22, 0.58);
+    tear = (0.42 * (distance + 0.08)) / 1.16;
+    // Coalesce high-frequency pointer events into one mesh update per frame.
+    foldPending = true;
   }
   function release(pointer, dx, distance) {
-    holding = false;
-    if (state === "sealed" && (tear > 0.34 || distance < 7)) open();
-    else if (state === "read" && (distance < 8 || dx < -35)) next();
+    if (state === "sealed" && holding) {
+      drag(pointer);
+      open();
+    } else if (state === "read" && (distance < 8 || dx < -35)) next();
     else if (state === "collection") {
       ray.setFromCamera(pointer, camera);
       const hit = ray.intersectObjects(faces, false)[0];
@@ -728,6 +783,7 @@ gl_FragColor=vec4(col,1.);
     enter,
     next,
     resize,
+    grab,
     drag,
     release,
     cancel: () => {

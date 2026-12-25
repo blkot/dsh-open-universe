@@ -1013,15 +1013,18 @@ function createStage({
     );
   }
   canvas.onpointerdown = (e) => {
-    if (down) return;
+    if (down || e.button !== 0 || (world === pack && clock < travelUntil))
+      return;
     viewport.focus({ preventScroll: true });
     coords(e);
     canvas.setPointerCapture(e.pointerId);
+    if (world === pack) pack.grab(pointer);
     down = { x: e.clientX, y: e.clientY, id: e.pointerId, total: 0, dx: 0 };
   };
   canvas.onpointermove = (e) => {
+    if (down && down.id !== e.pointerId) return;
     coords(e);
-    if (!down || down.id !== e.pointerId) return;
+    if (!down) return;
     const dx = e.clientX - down.x,
       dy = e.clientY - down.y;
     down.total += Math.hypot(dx, dy);
@@ -1030,7 +1033,7 @@ function createStage({
     down.y = e.clientY;
     if (transition === "emerge" && clock - started < 1.46) return;
     if (mode !== "ranking" && mode !== "measure")
-      world?.drag?.(world === pack ? down.dx : dx, dy);
+      world?.drag?.(world === pack ? pointer : dx, dy);
   };
   canvas.onpointerup = (e) => {
     if (!down || e.pointerId !== down.id) return;
@@ -1043,7 +1046,8 @@ function createStage({
       world?.pick?.(pointer, flight.view);
     }
   };
-  canvas.onpointercancel = () => {
+  canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
+    if (down?.id !== e.pointerId) return;
     pack.cancel();
     down = null;
   };
@@ -1109,6 +1113,7 @@ function createStage({
         "onpointerdown",
         "onpointermove",
         "onpointercancel",
+        "onlostpointercapture",
         "onpointerleave",
       ])
         canvas[key] = null;
