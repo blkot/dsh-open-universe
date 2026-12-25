@@ -2,6 +2,7 @@ import { drawPrint } from "../card-art.js";
 import * as T from "three";
 import { foilBurst } from "./burst.js";
 export function makePack({
+  sound,
   scene,
   camera,
   viewport,
@@ -444,6 +445,8 @@ gl_FragColor=vec4(col,1.);
     viewW = viewH * aspect;
   }
   function change(to) {
+    if (to === "next" || to === "toRead" || to === "toCollection")
+      sound.cue("flip");
     state = to;
     start = clock;
     $("#collection").hidden = to !== "collection";
@@ -535,6 +538,7 @@ gl_FragColor=vec4(col,1.);
     change("sealed");
   }
   function open() {
+    sound.cue("tear");
     const manual = holding;
     holding = false;
     pivotY = 3.83 * (path.reduce((sum, h) => sum + h, 0) / path.length - 0.5);
@@ -611,6 +615,7 @@ gl_FragColor=vec4(col,1.);
     if (armed && state === "next" && age >= 0.22) {
       armed = false;
       burst.fire(t);
+      sound.cue("foil");
     }
     if (state === "fan") burst.clear();
     const spark = opening
@@ -779,6 +784,7 @@ gl_FragColor=vec4(col,1.);
     const span = Math.abs(column - lastColumn),
       step = Math.sign(column - lastColumn);
     const startHeight = path[lastColumn];
+    if (span > 0 || Math.abs(startHeight - point.y) > 0.005) sound.cue("drag");
     for (let j = 1; j < span; j++)
       path[lastColumn + j * step] = lerp(startHeight, point.y, j / span);
     path[column] = point.y;

@@ -3,6 +3,7 @@ import { makeSun } from "./sun.js";
 import * as T from "three";
 import { LOW_POLY, modelOrbits, modelBelt } from "./shared.js";
 export function makeSystem({
+  sound,
   texture,
   scene,
   camera,
@@ -404,6 +405,7 @@ export function makeSystem({
   }
   const layer = $("#tags");
   function focus(i) {
+    if (i >= 0) sound.cue("focus");
     if (i >= 0) visited.add(i);
     layer.hidden = true;
     src.copy(camera.position);

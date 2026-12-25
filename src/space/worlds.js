@@ -449,6 +449,7 @@ export function makeTerminal({
 }
 
 export function makeTokens({
+  sound,
   $,
   texture,
   group,
@@ -536,6 +537,7 @@ export function makeTokens({
     look = V();
   const visited = new Set();
   function focus(i) {
+    if (i >= 0) sound.cue("focus");
     if (i >= 0) visited.add(i);
     target = i;
     start = time;
@@ -637,6 +639,7 @@ export function makeTokens({
 }
 
 export function makeYear({
+  sound,
   finishSystem,
   group,
   scene,
@@ -721,6 +724,7 @@ export function makeYear({
     zoom = 0;
   const picker = $("#dates");
   function choose(d) {
+    if (d) sound.cue("focus");
     selected = d;
     const destination = d ? finishSystem("year") : null;
     days.forEach((day, i) =>

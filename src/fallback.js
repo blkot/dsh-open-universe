@@ -15,6 +15,7 @@ export function mount(host, fetchData, user = "", options = {}) {
     next = $("#next"),
     back = $("#back");
   const view = $("main");
+  options.sound?.attach();
   function syncControls() {
     year.disabled = step !== 0 && !view.hasAttribute("data-debug");
   }
@@ -106,6 +107,9 @@ export function mount(host, fetchData, user = "", options = {}) {
   }
   function go(i) {
     step = i;
+    options.sound?.chapter(
+      ["intro", "models", "tokens", "year", "pack", "cards", "poster"][i],
+    );
     view.dataset.scene = i === 0 ? "intro" : "chapter";
     syncControls();
     variant = 0;
@@ -150,6 +154,7 @@ export function mount(host, fetchData, user = "", options = {}) {
           "",
           () => {
             if (i !== n) return;
+            options.sound?.cue(foil ? "foil" : "flip");
             const img = document.createElement("img");
             img.src = images[id];
             img.alt = title;
@@ -229,6 +234,7 @@ export function mount(host, fetchData, user = "", options = {}) {
       const pack = button(
         "",
         () => {
+          options.sound?.cue("tear");
           if (motion.matches) return go(5);
           pack.onanimationend = (e) => {
             if (e.animationName === "unseal" && pack.isConnected) go(5);

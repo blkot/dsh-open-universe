@@ -1,3 +1,4 @@
+import { soundscape } from "./sound.js";
 import { mark } from "./mark.js";
 import { makeDeepSky } from "./space/deep-sky.js";
 import { makeRanking } from "./space/ranking.js";
@@ -65,6 +66,7 @@ function save(image, label) {
 export function mount(host, fetchData, fetchAccount) {
   loadBrand();
   const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+  const sound = soundscape(shadow, host);
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const rememberedName = readStoredName();
   let teardown = () => {},
@@ -114,6 +116,7 @@ export function mount(host, fetchData, fetchAccount) {
         return;
       }
       teardown = flat(host, load, chosenName, {
+        sound,
         rescan,
         account: accountInfo,
         accountPromise,
@@ -153,6 +156,7 @@ export function mount(host, fetchData, fetchAccount) {
       cap = $("#caption"),
       login = $("#login-input");
     viewport.prepend(canvas);
+    sound.attach();
     const scan = $("#rescan");
     scan.onclick = () => confirmRescan(viewport, rescan, status, rig.terminal);
     const renderer = new T.WebGLRenderer({ canvas, context, antialias: true });
@@ -374,6 +378,7 @@ export function mount(host, fetchData, fetchAccount) {
       }
       $("#reset").hidden = $("#go").hidden = false;
       stage = createStage({
+        sound,
         rig,
         renderer,
         canvas,
@@ -511,6 +516,7 @@ export function mount(host, fetchData, fetchAccount) {
   motion.addEventListener("change", boot);
   return () => {
     disposed = true;
+    sound.dispose();
     motion.removeEventListener("change", boot);
     teardown();
     resolveName("");
@@ -525,6 +531,7 @@ function makeRig(boot) {
   return { scene, camera, common, terminal, boot };
 }
 function createStage({
+  sound,
   rig,
   renderer,
   canvas,
@@ -596,6 +603,7 @@ function createStage({
     $("#back").onclick = back || null;
   }
   const ctx = {
+    sound,
     ...common,
     finishSystem,
     scene,
@@ -779,6 +787,7 @@ function createStage({
     route(name);
     if (transition === "emerge") desk.copy(camera);
     mode = name;
+    sound.chapter(name);
     world = worlds[name];
     started = clock;
     viewport.dataset.scene = name;
@@ -977,6 +986,7 @@ function createStage({
         const enter = $("#enter");
         terminal.align(enter, viewport);
         if (enter.hidden) {
+          if (mode === "intro") sound.cue("ready");
           enter.hidden = false;
           $("#announce").textContent =
             mode === "terminal"
