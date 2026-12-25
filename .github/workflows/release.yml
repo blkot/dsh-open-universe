@@ -8,6 +8,8 @@ permissions:
   contents: write
 jobs:
   publish:
+    outputs:
+      integrity: ${{ steps.release.outputs.integrity }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,12 +28,14 @@ jobs:
           pnpm build
           git diff --exit-code -- client.js host-scan.js
       - name: Publish GitHub Release
+        id: release
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           package=$(npm pack --ignore-scripts --silent)
           cp "$package" dsh-open-universe.tgz
+          echo "integrity=sha512-$(openssl dgst -sha512 -binary dsh-open-universe.tgz | openssl base64 -A)" >> "$GITHUB_OUTPUT"
           sha256sum *.tgz > SHA256SUMS
           printf '在 DSH 的「插件 → 添加插件」中粘贴以下地址安装最新正式版。\n\nhttps://github.com/%s\n\n[安装与更新指南](https://github.com/blkot/dsh-open-universe/blob/stable/INSTALL.md)\n\n' "$GITHUB_REPOSITORY" > notes.md
           awk '/^## /{if(found)exit;found=($2==version)} found' version="$GITHUB_REF_NAME" CHANGELOG.md >> notes.md
@@ -45,3 +49,47 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           node scripts/publish-index.mjs
+
+  npm:
+    needs: publish
+    if: github.event_name == 'push' && !contains(github.ref_name, '-') && !contains(github.ref_name, '+')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Download the validated stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.publish.outputs.integrity }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$GITHUB_REF_NAME"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern dsh-open-universe.tgz
+          test "sha512-$(openssl dgst -sha512 -binary dsh-open-universe.tgz | openssl base64 -A)" = "$EXPECTED"
+          tar -xOf dsh-open-universe.tgz package/package.json | jq -e --arg version "${GITHUB_REF_NAME#v}" '.name == "dsh-open-universe" and .version == $version'
+      - name: Publish the same archive to npm via OIDC
+        env:
+          EXPECTED: ${{ needs.publish.outputs.integrity }}
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+        run: |
+          url="${NPM_CONFIG_REGISTRY}dsh-open-universe/${GITHUB_REF_NAME#v}"
+          status=$(curl -sS --retry 3 -o metadata.json -w '%{http_code}' "$url")
+          case "$status" in
+            200) test "$(jq -r .dist.integrity metadata.json)" = "$EXPECTED" ;;
+            404) npm publish ./dsh-open-universe.tgz --ignore-scripts --access public --tag latest ;;
+            *) echo "npm registry returned HTTP $status" >&2; exit 1 ;;
+          esac
+          for delay in 0 5 10 20 30 60; do
+            sleep "$delay"
+            if curl -fsS "${NPM_CONFIG_REGISTRY}dsh-open-universe/latest" |
+              jq -e --arg version "${GITHUB_REF_NAME#v}" --arg hash "$EXPECTED" '.version == $version and .dist.integrity == $hash'; then
+              exit 0
+            fi
+          done
+          echo "npm latest did not match the release. Check npm Staged Packages." >&2
+          exit 1
