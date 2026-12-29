@@ -1,11 +1,4 @@
-import orbit from "./audio/orbit.mp3";
-import click from "./audio/click.mp3";
-import flick from "./audio/flick.mp3";
-import foil from "./audio/foil.mp3";
-import warp from "./audio/warp.mp3";
-
 const key = "dsh-open-universe:muted";
-const samples = { click, flick, foil, warp, orbit };
 
 // One mix per mounted experience, including rescans and the lightweight view.
 export function soundscape(root, host) {
@@ -68,27 +61,32 @@ export function soundscape(root, host) {
       music.gain.value = 0;
       mix();
       sync();
-      for (const [name, bytes] of Object.entries(samples)) {
-        // decodeAudioData transfers its input. Preserve the bundled bytes for reopening.
-        ctx
-          .decodeAudioData(bytes.slice().buffer)
-          .then((buffer) => {
-            if (closed) return;
-            buffers[name] = buffer;
-            const queued = pending.get(name);
-            pending.delete(name);
-            if (queued && performance.now() < queued.until)
-              play(name, ...queued.args);
-            if (name === "orbit") {
-              const track = ctx.createBufferSource();
-              track.buffer = buffer;
-              track.loop = true;
-              track.connect(filter);
-              track.start();
-            }
-          })
-          .catch(() => {});
-      }
+      import("./audio/samples.js")
+        .then(({ default: samples }) => {
+          if (closed) return;
+          for (const [name, bytes] of Object.entries(samples)) {
+            // decodeAudioData transfers its input. Preserve the bundled bytes for reopening.
+            ctx
+              .decodeAudioData(bytes.slice().buffer)
+              .then((buffer) => {
+                if (closed) return;
+                buffers[name] = buffer;
+                const queued = pending.get(name);
+                pending.delete(name);
+                if (queued && performance.now() < queued.until)
+                  play(name, ...queued.args);
+                if (name === "orbit") {
+                  const track = ctx.createBufferSource();
+                  track.buffer = buffer;
+                  track.loop = true;
+                  track.connect(filter);
+                  track.start();
+                }
+              })
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
     } catch {
       ctx?.close().catch(() => {});
       ctx = null;

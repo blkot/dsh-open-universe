@@ -1,3 +1,4 @@
+import { frameBudget } from "./frame-budget.js";
 import { soundscape } from "./sound.js";
 import { mark } from "./mark.js";
 import { makeDeepSky } from "./space/deep-sky.js";
@@ -190,7 +191,7 @@ export function mount(host, fetchData, fetchAccount) {
       snapshot,
       visible = true,
       raf = 0,
-      last = 0;
+      last = null;
     let nameEditApply = null;
     function submitInitial(value) {
       if (!status.needName) return;
@@ -290,11 +291,34 @@ export function mount(host, fetchData, fetchAccount) {
       startFallback();
     };
     canvas.addEventListener("webglcontextlost", fallback, { signal });
+    const budget = frameBudget();
+    let activeUntil = 0;
+    function wake() {
+      activeUntil = performance.now() + 850;
+    }
+    for (const event of [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "wheel",
+      "input",
+    ])
+      viewport.addEventListener(event, wake, { signal, passive: true });
     function draw(now) {
       raf = 0;
-      if (!visible || !stage || signal.aborted) return;
+      if (!visible || document.hidden || !stage || signal.aborted) return;
+      const previousScale = budget.scale;
+      const rate = now < activeUntil ? 60 : (stage.rate?.() ?? 24);
+      if (!budget.due(now, rate)) {
+        resume();
+        return;
+      }
       try {
-        stage.frame(Math.min((now - last) / 1000, 0.083));
+        if (previousScale !== budget.scale) resize();
+        // The first rAF timestamp may precede the visibility callback.
+        stage.frame(
+          last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, 0.083)),
+        );
         status.confirm?.align();
         last = now;
         raf = requestAnimationFrame(draw);
@@ -304,21 +328,33 @@ export function mount(host, fetchData, fetchAccount) {
       }
     }
     function resume() {
-      if (!raf && visible && stage) raf = requestAnimationFrame(draw);
+      if (!raf && visible && !document.hidden && stage && !signal.aborted)
+        raf = requestAnimationFrame(draw);
     }
+    function syncVisibility() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      budget.reset();
+      last = null;
+      resume();
+    }
+    document.addEventListener("visibilitychange", syncVisibility, { signal });
     const io = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
-      resume();
+      syncVisibility();
     });
     io.observe(host);
     function resize() {
       const w = viewport.clientWidth,
         h = viewport.clientHeight;
       if (!w || !h) return;
-      renderer.setPixelRatio(
-        Math.min(devicePixelRatio, 1.75, Math.sqrt(3200000 / (w * h))),
+      const maxRatio = Math.min(
+        devicePixelRatio,
+        1.75,
+        Math.sqrt(3200000 / (w * h)),
       );
-      renderer.setSize(w, h, false);
+      const ratio = Math.min(maxRatio, Math.max(1, maxRatio * budget.scale));
+      renderer.setDrawingBufferSize(w, h, ratio);
       stage?.resize();
     }
     const observer = new ResizeObserver(resize);
@@ -1133,9 +1169,24 @@ function createStage({
   return {
     frame,
     resize,
+    rate() {
+      if (
+        down ||
+        clock < travelUntil ||
+        (boot.confirm && (boot.confirm.returning || boot.push > 0))
+      )
+        return 60;
+      if (mode === "poster") return 15;
+      if (mode === "intro") return boot.push > 0 && boot.push < 1 ? 60 : 24;
+      if (mode === "terminal") return 24;
+      if (world === pack && pack.animating()) return 60;
+      return 30;
+    },
     dispose() {
       active.abort();
       posterObserver.disconnect();
+      ranking?.dispose();
+      measure?.dispose();
       pack.dispose();
       portal.dispose();
       viewport.removeAttribute("data-travel");

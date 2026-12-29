@@ -119,5 +119,11 @@ export function makeRanking(report, planet, renderer, measure = false) {
       renderer.setViewport(0, 0, canvas.width / dpr, canvas.height / dpr);
     }
   }
-  return { board, paint };
+  // Clones share materials and geometry but own their instance buffers.
+  function dispose() {
+    globe.traverse((o) => {
+      if (o.isInstancedMesh) o.dispose();
+    });
+  }
+  return { board, paint, dispose };
 }

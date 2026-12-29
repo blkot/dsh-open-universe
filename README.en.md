@@ -53,8 +53,8 @@ Save your top model, token comparisons and active days alongside all three cards
 
 <table>
   <tr>
-    <td width="76%" align="center"><a href="docs/screenshots/annual-landscape.png"><img src="docs/screenshots/annual-landscape.png" alt="Annual star chart · Landscape" width="100%"></a></td>
-    <td width="24%" align="center"><a href="docs/screenshots/annual-portrait.png"><img src="docs/screenshots/annual-portrait.png" alt="Annual star chart · Portrait" width="100%"></a></td>
+    <td width="76%" align="center"><a href="https://github.com/blkot/dsh-open-universe/blob/stable/docs/screenshots/annual-landscape.png"><img src="docs/screenshots/annual-landscape.jpg" alt="Annual star chart · Landscape" width="100%"></a></td>
+    <td width="24%" align="center"><a href="https://github.com/blkot/dsh-open-universe/blob/stable/docs/screenshots/annual-portrait.png"><img src="docs/screenshots/annual-portrait.jpg" alt="Annual star chart · Portrait" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center">Landscape · 2400 × 1350</td>

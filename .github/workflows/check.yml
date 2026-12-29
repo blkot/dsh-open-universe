@@ -2,7 +2,7 @@ name: Check
 on:
   pull_request:
   push:
-    branches: [main, 'fix/**', 'feature/**']
+    branches: [main, 'fix/**', 'feature/**', 'perf/**']
 permissions:
   contents: read
 jobs:

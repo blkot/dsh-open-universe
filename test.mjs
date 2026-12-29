@@ -233,7 +233,23 @@ test("DSH 插件本地化元数据与 README 详情路径有效", async () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
   assert.equal(pkg.exports["./locale/*.json"], "./locale/*.json");
   assert.ok(pkg.files.includes("locale/*.json"));
-  assert.ok(pkg.files.includes("docs"));
+  const { execFileSync } = await import("node:child_process");
+  const [pack] = JSON.parse(
+    execFileSync("npm", ["pack", "--ignore-scripts", "--dry-run", "--json"], {
+      encoding: "utf8",
+    }),
+  );
+  const files = new Set(pack.files.map((f) => f.path));
+  assert.ok(pack.size < 8_000_000, "Compressed plugin exceeds 8 MB");
+  const shots = JSON.parse(readFileSync("screenshots.json", "utf8"));
+  assert.equal(shots.length, 8);
+  for (const path of shots) assert.ok(files.has(path), path);
+  for (const file of ["README.md", "README.en.md"]) {
+    for (const [, path] of readFileSync(file, "utf8").matchAll(
+      /(?:src="|\()((?:docs|assets)\/[^")]+)/g,
+    ))
+      assert.ok(files.has(path), path);
+  }
   for (const lang of ["en", "zh"]) {
     const meta = JSON.parse(readFileSync(`locale/${lang}.json`, "utf8")).meta;
     assert.ok(meta.title && meta.description && meta.detail);
@@ -1005,4 +1021,27 @@ test("缓存保存来源信息，已确认身份的中断扫描可恢复，未�
   );
   failed.previous.clear();
   await assert.rejects(run(), /offline/);
+});
+
+test("帧率预算适配高刷新屏，恢复显示后立即渲染，慢帧持续才降低分辨率", async () => {
+  const { frameBudget } = await import("./src/frame-budget.js");
+  for (const hz of [60, 90, 120, 144]) {
+    for (const fps of [15, 24, 30, 60]) {
+      const budget = frameBudget();
+      let frames = 0;
+      for (let i = 0; i < hz * 2; i++)
+        if (budget.due((i * 1000) / hz, fps)) frames++;
+      assert.equal(frames, fps * 2);
+      assert.equal(budget.scale, 1);
+      budget.reset();
+      assert.ok(budget.due(2000, fps));
+    }
+  }
+  const budget = frameBudget();
+  for (let i = 0; i < 100; i++) budget.due(i * 60, 15);
+  assert.equal(budget.scale, 1);
+  for (let i = 100; i < 200; i++) budget.due(i * 60, 60);
+  assert.equal(budget.scale, 0.7);
+  for (let i = 0; i < 1000; i++) budget.due(12000 + i * 16, 60);
+  assert.equal(budget.scale, 1);
 });

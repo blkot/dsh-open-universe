@@ -41,6 +41,10 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 820, height: 640 } });
   const errors = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && msg.text().includes("Universe"))
+      errors.push(msg.text());
+  });
   page.on("pageerror", (e) => {
     console.error(e);
     errors.push(e.message);

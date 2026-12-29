@@ -17,6 +17,20 @@ pnpm test:browser
 
 浏览器测试使用合成会话和隔离的浏览器存储运行 WebGL 与降级流程。已安装 Chrome 时可以直接运行 `CHROME_CHANNEL=chrome pnpm test:browser`。普通 PR 和开发分支推送触发只读检查，不触发发布。
 
+## 包体与渲染性能
+
+- 客户端仍然是一个自包含的 `client.js`。esbuild 将动态导入打进同一个文件。注册侧栏时延迟初始化 3D 场景，面板挂载后再初始化，允许播放声音时才展开音频字节。宿主仍需读取客户端文件，运行时无需从 CDN 获取素材。
+- `docs/screenshots` 保留 2400 × 1350 和 1350 × 2400 的 PNG 原图。市场和 README 内嵌图使用长边 1440 的 JPEG，点击可从 GitHub stable 查看原图。更新原图时可运行以下命令同步预览。
+
+```sh
+for file in docs/screenshots/annual-*.png; do
+  magick "$file" -resize '1440x1440>' -strip -sampling-factor 4:2:0 -quality 84 -interlace Plane "${file%.png}.jpg"
+done
+```
+
+- `pnpm test` 会通过 npm 的打包清单检查市场截图和 README 图片，压缩包预算为 8 MB。打包清单包含 JPEG，排除两张高清 PNG。插件导出仍使用全尺寸 PNG。
+- WebGL 的目标上限为交互和转场 60 FPS、星系和卡片待机 30 FPS、终端待机 24 FPS、海报待机 15 FPS。不可见时暂停。持续慢帧时降低高像素密度屏幕的渲染倍率，恢复流畅后逐步调回。测试时分别检查窄侧栏与宽屏面板、隐藏再显示、开包和横竖版导出。
+
 ## 统计实现
 
 DSH 所有者通过受保护的 POST /dsh-open-universe/scan 触发宿主扫描。宿主使用 sessionController.list 获取可见列表，以最多 3 路并发调用 sessionQuery.observeSession，逐个释放快照，按原列表顺序去重。响应为 NDJSON，仅传进度和汇总。旧版或受限访问使用客户端 session.list、follow、page，每页最多 100 条消息，并发上限同样为 3。插件只提取统计字段，不持久化历史，不向第三方上传。独立子代理、删除、不可见或无 usage 的记录不计。数据量大时需要等待。

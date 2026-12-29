@@ -826,6 +826,10 @@ gl_FragColor=vec4(col,1.);
   return {
     prints,
     root: pack,
+    animating: () =>
+      holding ||
+      clock - start < 1.6 ||
+      !["sealed", "read", "collection"].includes(state),
     frame,
     enter,
     next,

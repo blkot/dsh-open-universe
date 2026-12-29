@@ -53,8 +53,8 @@ https://github.com/blkot/dsh-open-universe
 
 <table>
   <tr>
-    <td width="76%" align="center"><a href="docs/screenshots/annual-landscape.png"><img src="docs/screenshots/annual-landscape.png" alt="年度星图 · 横版" width="100%"></a></td>
-    <td width="24%" align="center"><a href="docs/screenshots/annual-portrait.png"><img src="docs/screenshots/annual-portrait.png" alt="年度星图 · 竖版" width="100%"></a></td>
+    <td width="76%" align="center"><a href="https://github.com/blkot/dsh-open-universe/blob/stable/docs/screenshots/annual-landscape.png"><img src="docs/screenshots/annual-landscape.jpg" alt="年度星图 · 横版" width="100%"></a></td>
+    <td width="24%" align="center"><a href="https://github.com/blkot/dsh-open-universe/blob/stable/docs/screenshots/annual-portrait.png"><img src="docs/screenshots/annual-portrait.jpg" alt="年度星图 · 竖版" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center">横版 · 2400 × 1350</td>

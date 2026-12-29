@@ -29,7 +29,8 @@
     "INSTALL.md",
     "DEVELOPMENT.md",
     "CHANGELOG.md",
-    "docs"
+    "docs/card-pack-expansion.md",
+    "docs/screenshots/*.jpg"
   ],
   "dsh": {
     "bundle": {

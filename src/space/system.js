@@ -244,6 +244,42 @@ export function makeSystem({
       o.quaternion.setFromUnitVectors(up, v);
       return o;
     }
+    // Surface props share land's spin. Bake each placement in local space,
+    // grouping by shape while keeping the seeded colors and dimensions.
+    const batches = new Map();
+    function prop(parent, shape, geometry, color, y, xScale, yScale) {
+      if (!batches.has(shape))
+        batches.set(shape, { geometry: geometry(), instances: [] });
+      const node = new T.Object3D();
+      node.position.y = y;
+      node.scale.set(xScale, yScale, xScale);
+      batches.get(shape).instances.push({ parent, node, color });
+      return node;
+    }
+    function trunk(p, a, b, h, n, c, y) {
+      prop(
+        p,
+        [a, b, n].join("/"),
+        () =>
+          new T.CylinderGeometry(a, b, 1, LOW_POLY ? n : Math.max(12, n * 2)),
+        c,
+        y,
+        1,
+        h,
+      );
+    }
+    function rock(p, r, c) {
+      return prop(
+        p,
+        "rock",
+        () => new T.IcosahedronGeometry(1, LOW_POLY ? 2 : 8),
+        c,
+        0.019,
+        r,
+        r,
+      );
+    }
+    const anchors = [];
     for (let k = 0; k < 76; k++) {
       let a = phase + k * 2.39996,
         y = k / 38 - 1,
@@ -253,24 +289,22 @@ export function makeSystem({
       if ((i === 0 && f < 0.26) || random() < 0.14) continue;
       let p = place(v),
         s = 0.6 + random() * 0.8;
+      anchors.push(p);
       p.scale.setScalar(s);
       const kind = random() < 0.28 ? surface : i;
       if (kind === 0) {
-        cone(p, 0.012, 0.013, 0.1, 5, 0x603928, 0.047);
-        cone(p, 0.008, 0.066, 0.159, 7, k % 2 ? 0x0a6343 : 0x198051, 0.126);
-        cone(p, 0, 0.047, 0.123, 7, 0x419958, 0.19);
+        trunk(p, 0.012, 0.013, 0.1, 5, 0x603928, 0.047);
+        trunk(p, 0.008, 0.066, 0.159, 7, k % 2 ? 0x0a6343 : 0x198051, 0.126);
+        trunk(p, 0, 0.047, 0.123, 7, 0x419958, 0.19);
       } else if (kind === 1) {
-        let stone = sphere(
+        let stone = rock(
           p,
           0.043 + random() * 0.044,
           k % 2 ? 0xb95a3e : 0xffc586,
-          0,
-          0.019,
-          0,
         );
-        stone.scale.y = 0.43 + random();
+        stone.scale.y *= 0.43 + random();
       } else {
-        cone(
+        trunk(
           p,
           0.03,
           0.049,
@@ -279,9 +313,27 @@ export function makeSystem({
           k % 2 ? 0x97dfff : 0xd2e6ff,
           0.054,
         );
-        cone(p, 0, 0.034, 0.09, 5, 0xf6dffe, 0.1 + 0.046 * Math.abs(f));
+        trunk(p, 0, 0.034, 0.09, 5, 0xf6dffe, 0.1 + 0.046 * Math.abs(f));
       }
     }
+    const surfaceMaterial = new T.MeshStandardMaterial({
+      flatShading: LOW_POLY,
+    });
+    for (const { geometry, instances } of batches.values()) {
+      const batch = new T.InstancedMesh(
+        geometry,
+        surfaceMaterial,
+        instances.length,
+      );
+      instances.forEach(({ parent, node, color }, index) => {
+        parent.updateMatrix();
+        node.updateMatrix();
+        batch.setMatrixAt(index, node.matrix.premultiply(parent.matrix));
+        batch.setColorAt(index, new T.Color(color));
+      });
+      land.add(batch);
+    }
+    for (const anchor of anchors) land.remove(anchor);
     const station = place(V(0.03, 0.87, 0.45));
     cone(station, 0.158, 0.195, 0.15, 16, 0xf4e0bb, 0.068);
     cone(station, 0.155, 0.17, 0.042, 16, 0x33476d, 0.155);

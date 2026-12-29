@@ -1,5 +1,3 @@
-import { mount } from "./story.js";
-import { snapshot } from "./cache.js";
 const id = "dsh-open-universe";
 const panel = "open-universe";
 window.__ModuleLoader__.load({
@@ -64,16 +62,32 @@ window.__ModuleLoader__.load({
         }
         function Body() {
           const ref = R.useRef(null);
-          R.useEffect(
-            () =>
-              mount(
-                ref.current,
-                (signal, progress, force) =>
-                  snapshot(ctx.remote.session, signal, progress, force),
-                fetchAccount,
-              ),
-            [],
-          );
+          R.useEffect(() => {
+            // esbuild bundles these imports locally. Keep the registration path
+            // free of scene, texture and sound initializers until the pane opens.
+            let cancelled = false,
+              dispose;
+            const target = ref.current;
+            Promise.all([import("./story.js"), import("./cache.js")])
+              .then(([{ mount }, { snapshot }]) => {
+                if (cancelled) return;
+                dispose = mount(
+                  target,
+                  (signal, progress, force) =>
+                    snapshot(ctx.remote.session, signal, progress, force),
+                  fetchAccount,
+                );
+              })
+              .catch((error) => {
+                if (cancelled) return;
+                console.error("Universe startup failed", error);
+                target.textContent = "年度宇宙加载失败，请重新打开插件。";
+              });
+            return () => {
+              cancelled = true;
+              dispose?.();
+            };
+          }, []);
           return R.createElement("div", {
             ref,
             style: {
