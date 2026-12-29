@@ -1,8 +1,10 @@
 # DSH Open Universe · 年度宇宙
 
-简体中文 · [English](README.en.md)　 [最新版本](https://github.com/blkot/dsh-open-universe/releases/latest) · [安装与更新](INSTALL.md) · [MIT 许可](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
 
-**为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 制作的 [OpenRouter Universe](https://openrouter.ai/universe) 非官方开源复刻。** 从老式 CRT 终端启程，飞过由你的模型、Token 和活跃日期构成的三座星系，最后回到观测台，拆开属于你的年度卡包。
+简体中文 · [English](README.en.md)　 [最新版本](https://github.com/blkot/dsh-open-universe/releases/latest) · [安装与更新](INSTALL.md) · [MITNC-1.1 许可](LICENSE)
+
+**为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 制作的 [OpenRouter Universe](https://openrouter.ai/universe) 非官方复刻。** 从老式 CRT 终端启程，飞过由你的模型、Token 和活跃日期构成的三座星系，最后回到观测台，拆开属于你的年度卡包。
 
 ![模型星系、用量星系和年度轨道全景](docs/screenshots/map.jpg)
 
@@ -76,8 +78,8 @@ https://github.com/blkot/dsh-open-universe
 
 2026 年度星图统计 DSH 宿主本地时间 1 月 1 日零点至 12 月 19 日 06:00 之前的用量。支持宿主扫描时，DSH 在本机完成统计，界面只接收进度与汇总。完整扫描后，当前客户端会缓存年度汇总和卡片结果。已删除、不可见、独立子代理或缺少用量的记录不计入。Token 数可能与账单不同，星体换算仅供类比。
 
-## 开源与致谢
+## 许可与致谢
 
-感谢 OpenRouter Universe 团队的创意。项目采用 [MIT 许可证](LICENSE)，允许修改、商用和再分发，请保留版权与许可声明。第三方组件沿用各自许可，包括 [Three.js](THREE-LICENSE.txt)、[@noble/hashes](NOBLE-HASHES-LICENSE.txt)、[Orbitron](ORBITRON-LICENSE.txt) 和 [VT323](VT323-LICENSE.txt)。
+感谢 OpenRouter Universe 团队的创意。项目采用 [MITNC-1.1 源码可用许可证](LICENSE)。第三方组件沿用各自许可，包括 [Three.js](THREE-LICENSE.txt)、[@noble/hashes](NOBLE-HASHES-LICENSE.txt)、[Orbitron](ORBITRON-LICENSE.txt) 和 [VT323](VT323-LICENSE.txt)。
 
 [更新记录](CHANGELOG.md) · [开发文档](DEVELOPMENT.md) · [反馈问题](https://github.com/blkot/dsh-open-universe/issues)

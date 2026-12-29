@@ -1,8 +1,10 @@
 # DSH Open Universe
 
-English · [简体中文](README.md)　 [Latest release](https://github.com/blkot/dsh-open-universe/releases/latest) · [Installation](INSTALL.md) · [MIT license](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
 
-**An unofficial, open-source recreation of [OpenRouter Universe](https://openrouter.ai/universe) for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).** Boot up a CRT terminal, fly through three star systems built from your DSH history, and return to the observatory to open your annual card pack.
+English · [简体中文](README.md)　 [Latest release](https://github.com/blkot/dsh-open-universe/releases/latest) · [Installation](INSTALL.md) · [MITNC-1.1 license](LICENSE)
+
+**An unofficial recreation of [OpenRouter Universe](https://openrouter.ai/universe) for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).** Boot up a CRT terminal, fly through three star systems built from your DSH history, and return to the observatory to open your annual card pack.
 
 ![The model system, usage system and annual orbit](docs/screenshots/map.jpg)
 
@@ -78,6 +80,6 @@ The 2026 report covers January 1 through December 19, excluding 06:00 and later 
 
 ## License and credits
 
-Thanks to the OpenRouter Universe team for the original concept. The [MIT license](LICENSE) permits modification, commercial use and redistribution with the copyright and license notices retained. [Three.js](THREE-LICENSE.txt), [@noble/hashes](NOBLE-HASHES-LICENSE.txt), [Orbitron](ORBITRON-LICENSE.txt) and [VT323](VT323-LICENSE.txt) retain their own licenses.
+Thanks to the OpenRouter Universe team for the original concept. This project uses the [MITNC-1.1 source-available license](LICENSE). [Three.js](THREE-LICENSE.txt), [@noble/hashes](NOBLE-HASHES-LICENSE.txt), [Orbitron](ORBITRON-LICENSE.txt) and [VT323](VT323-LICENSE.txt) retain their own licenses.
 
 [Changelog](CHANGELOG.md) · [Development](DEVELOPMENT.md) · [Report an issue](https://github.com/blkot/dsh-open-universe/issues)
