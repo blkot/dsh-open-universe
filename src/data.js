@@ -12,7 +12,14 @@ function compact({ event: { type, time, seq, data } }) {
         seq,
         time,
         tokens,
-        key: JSON.stringify([type, time, tokens, data.message?.id ?? seq]),
+        key: JSON.stringify([
+          type,
+          time,
+          tokens,
+          data.message?.id || null,
+          data.message?.id ? null : seq,
+        ]),
+        local: !data.message?.id,
         own: type === "compaction/summary" ? data.model : null,
       };
   }
@@ -27,6 +34,7 @@ export function calls(records) {
     if (r.tokens)
       out.push({
         key: r.key,
+        local: r.local,
         time: r.time,
         tokens: r.tokens,
         model: r.own || model,
@@ -89,54 +97,78 @@ async function read(api, sessionId, signal, cutoff) {
   }
   return collector.finish();
 }
-export async function load(api, signal, progress, cutoff = Infinity) {
+export async function load(api, signal, progress, cutoff = Infinity, resume) {
   const res = await api.list({}, signal);
   if (!res.ok) throw res.error;
-  return collectSessions(res.value.items, signal, progress, (id) =>
-    read(api, id, signal, cutoff),
+  return collectSessions(
+    res.value.items,
+    signal,
+    progress,
+    (id) => read(api, id, signal, cutoff),
+    resume,
   );
 }
 
 // The winner of a duplicate key must not depend on which worker finishes first.
-export async function collectSessions(items, signal, progress, readOne) {
+export async function collectSessions(
+  items,
+  signal,
+  progress,
+  readOne,
+  resume,
+) {
   const list = items.filter(
     (x) => !x.blank && x.origin !== "subagent" && x.origin !== "side",
   );
-  const results = new Array(list.length);
+  // Retry only failed sessions. Re-list each time so removed sessions disappear.
+  const completed = new Map();
+  const pending = list.filter(({ sessionId }) => {
+    if (!resume?.has(sessionId)) return true;
+    completed.set(sessionId, resume.get(sessionId));
+    return false;
+  });
   let next = 0,
     done = 0,
     failed = 0,
     genesis = Infinity;
   async function worker() {
-    while (next < list.length) {
+    while (next < pending.length) {
       signal.throwIfAborted();
       const i = next++;
       try {
-        const session = await readOne(list[i].sessionId);
-        results[i] = session.usage;
-        genesis = Math.min(genesis, session.genesis);
+        const id = pending[i].sessionId;
+        completed.set(id, await readOne(id));
       } catch {
         signal.throwIfAborted();
         failed++;
       }
       signal.throwIfAborted();
-      progress(++done, list.length);
+      progress(++done, pending.length);
     }
   }
-  await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(3, pending.length) }, worker),
+  );
   const unique = new Map();
-  for (const batch of results)
-    for (const row of batch ?? []) unique.set(row.key, row);
+  for (const { sessionId } of list) {
+    const batch = completed.get(sessionId);
+    if (!batch) continue;
+    genesis = Math.min(genesis, batch.genesis);
+    for (const row of batch.usage) {
+      const key = row.local ? JSON.stringify([sessionId, row.key]) : row.key;
+      unique.set(key, row);
+    }
+  }
   return {
     all: [...unique.values()],
+    sessions: list.length,
+    resume: failed ? completed : undefined,
     genesis: Number.isFinite(genesis) ? genesis : null,
     failed,
   };
 }
-const rank = (m) =>
-  [...m].sort(
-    (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
-  );
+const rank = (m, tie = (a, b) => a - b) =>
+  [...m].sort((a, b) => b[1] - a[1] || tie(a[0], b[0]));
 export function report(all, year, genesis = null, zone) {
   const clock =
     zone &&
@@ -164,7 +196,7 @@ export function report(all, year, genesis = null, zone) {
       };
     },
   );
-  const days = new Map(),
+  const first = new Map(),
     models = new Map(),
     hours = new Map();
   const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
@@ -183,15 +215,18 @@ export function report(all, year, genesis = null, zone) {
     total += tokens;
     count++;
     calendar[(Date.UTC(year, month, date) - jan) / dayMs].tokens += tokens;
-    add(days, month + 1 + "月" + date + "日", tokens);
+    first.set(model, Math.min(first.get(model) ?? Infinity, d.getTime()));
     add(models, model, tokens);
     add(hours, parts ? parts.hour : d.getHours(), 1);
   }
   if (!count) return null;
-  const top = rank(models),
+  const top = rank(
+      models,
+      (a, b) => first.get(a) - first.get(b) || (a < b ? -1 : a > b ? 1 : 0),
+    ),
     hour = rank(hours)[0][0],
     share = Math.round((100 * top[0][1]) / total);
-  const daysCount = days.size;
+  const daysCount = calendar.filter((day) => day.tokens > 0).length;
   const stats = {
     total,
     count,
@@ -200,7 +235,10 @@ export function report(all, year, genesis = null, zone) {
     share,
     days: daysCount,
     calendar,
-    peak: rank(days)[0],
+    peak: calendar.reduce(
+      (best, day) => (day.tokens > best[1] ? [day.label, day.tokens] : best),
+      [null, 0],
+    ),
     year,
   };
   // Summary-only imports may lack both kinds of message.

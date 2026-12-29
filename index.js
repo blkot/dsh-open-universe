@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { scan } from "./host-scan.js";
 
@@ -17,6 +17,13 @@ export function apply(ctx) {
   );
   const host = process.env.DSH_HOME || homedir();
   let busy = false;
+  // At most one in-memory retry, scoped to the authenticated owner.
+  let pending, expiry;
+  function forget() {
+    clearTimeout(expiry);
+    pending = undefined;
+  }
+  ctx.effect(() => forget);
   function register(name, handler) {
     ctx.effect(
       () =>
@@ -94,13 +101,33 @@ export function apply(ctx) {
     const send = (value) => res.write(JSON.stringify(value) + "\n");
     busy = true;
     try {
-      const result = await scan(
+      const retry =
+        pending &&
+        pending.id === req.headers["x-universe-retry"] &&
+        pending.zone === clock.zone &&
+        pending.owner === clock.installation
+          ? pending.rows
+          : undefined;
+      forget();
+      const { resume, ...result } = await scan(
         controller,
         query,
         signal,
         (done, total) => send({ done, total }),
         clock,
+        retry,
       );
+      if (resume && !signal.aborted) {
+        result.retryId = randomUUID();
+        pending = {
+          id: result.retryId,
+          zone: clock.zone,
+          owner: clock.installation,
+          rows: resume,
+        };
+        expiry = setTimeout(forget, 300000);
+        expiry.unref();
+      }
       if (!signal.aborted) send({ result });
     } catch {
       if (!signal.aborted) send({ error: "scan failed" });

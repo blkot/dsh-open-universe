@@ -1,0 +1,24 @@
+name: Check
+on:
+  pull_request:
+  push:
+    branches: [main, 'fix/**', 'feature/**']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.0.8
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build && git diff --exit-code -- client.js host-scan.js
+      - run: pnpm test
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:browser

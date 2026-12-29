@@ -1,57 +1,49 @@
 import { terminalText, rowHeight } from "./space/terminal-text.js";
 import { drawGlass } from "./space/title.js";
 
-const choices = [
-  { x: 72, label: "Back", text: "[ N ]  BACK" },
-  { x: 424, label: "Rescan", text: "[ Y ]  RESCAN" },
-];
-const y = 396,
-  width = 304,
+const y = 408,
   height = 60;
-
 export function paintRescan(c, state, blink) {
   c.save();
   c.shadowBlur = 0;
   c.textAlign = "left";
   drawGlass(c);
   const { line, prompt, lime, white, grey, mint } = terminalText(c);
-  prompt(state.user, "--rescan");
-  line("2026-01-01 00:00  →  2026-12-19 06:00", 72, 188, grey);
-  line("Host local time. End time excluded.", 72, 188 + rowHeight, grey);
-  line("A full scan will replace the cache.", 72, 188 + 2 * rowHeight, grey);
-  const question = "Rescan sessions?  [y/N]";
-  line(question, 72, 188 + 4 * rowHeight, white);
-  const cell = c.measureText("0").width;
-  if (blink)
-    c.fillRect(
-      72 + c.measureText(question).width + cell,
-      188 + 4 * rowHeight - 29,
-      cell,
-      32,
-    );
-  choices.forEach(({ x, text }, i) => {
+  prompt(state.user, state.command);
+  state.lines.forEach((text, i) =>
+    line(text, 72, 178 + i * rowHeight, i === 0 ? white : grey),
+  );
+  line(state.question + (blink ? " █" : ""), 72, 178 + 5 * rowHeight, white);
+  state.items.forEach(({ x, width, label }, i) => {
     const active = state.choice === i;
     c.fillStyle = active ? lime : "#172322";
     c.fillRect(x, y, width, height);
-    c.fillStyle = active ? "#101816" : mint;
     c.textAlign = "center";
-    line(text, x + width / 2, y + height / 2 + 12, c.fillStyle, width);
+    line(
+      label,
+      x + width / 2,
+      y + height / 2 + 12,
+      active ? "#101816" : mint,
+      width - 20,
+    );
   });
   c.textAlign = "left";
-  line(
-    "← → Select     Enter Confirm     Esc Back",
-    72,
-    188 + 10 * rowHeight,
-    grey,
-  );
+  line("← → Select     Enter Confirm", 72, 568, grey);
   c.restore();
 }
 
-// With WebGL the terminal owns the pixels. Only the hit targets live in the DOM.
-export function confirmRescan(view, run, boot, terminal) {
+// Keep the same keyboard and pointer targets in the CRT and flat renderer.
+function dialog(view, boot, terminal, config) {
   if (view.querySelector(".rescan-key")) return;
   const previous = view.getRootNode().activeElement;
-  const state = { choice: 0, user: boot?.user };
+  const width = Math.min(304, Math.floor(900 / config.actions.length) - 20);
+  const items = config.actions.map(([label, run], i) => ({
+    label,
+    run,
+    width,
+    x: 72 + i * (width + 20),
+  }));
+  const state = { ...config, items, choice: 0, user: boot?.user };
   const controls = [...view.children].filter(
     (el) => !el.hidden && el.tagName !== "CANVAS",
   );
@@ -72,77 +64,66 @@ export function confirmRescan(view, run, boot, terminal) {
     state.choice = i;
     if (glass) paintRescan(glass.getContext("2d"), state, true);
   }
-  function finish(yes) {
-    if (boot?.confirm && boot.report && !yes) {
+  function finish(i) {
+    if (state.returning) return;
+    const action = items[i].run;
+    if (!action && boot?.report) {
       state.returning = true;
       buttons.forEach((b) => (b.hidden = true));
       view.focus({ preventScroll: true });
-      return;
-    }
-    restore(yes);
+    } else restore(action);
   }
-  function restore(yes) {
+  function restore(action) {
     view.removeEventListener("keydown", key, true);
     if (boot) boot.confirm = null;
     screen?.remove();
     buttons.forEach((b) => b.remove());
     controls.forEach((el) => (el.hidden = false));
-    if (yes) run();
+    if (action) action();
     else previous?.focus({ preventScroll: true });
   }
   function key(event) {
-    const k = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     event.stopPropagation();
-    if (
-      ![
-        "y",
-        "n",
-        "escape",
-        "enter",
-        " ",
-        "arrowleft",
-        "arrowright",
-        "tab",
-      ].includes(k)
-    )
-      return;
     event.preventDefault();
-    if (event.repeat || state.returning) return;
-    if (boot?.push > 0 && k !== "escape" && k !== "n") return;
-    if (k === "tab" || k.startsWith("arrow")) {
-      buttons[
-        k === "tab" ? 1 - state.choice : Number(k === "arrowright")
-      ].focus({ preventScroll: true });
-    } else
-      finish(k === "y" || ((k === "enter" || k === " ") && state.choice === 1));
+    if (event.repeat || state.returning || boot?.push > 0) return;
+    const k = event.key.toLowerCase();
+    if (k === "tab" || k === "arrowleft" || k === "arrowright") {
+      const delta = k === "arrowleft" || event.shiftKey ? -1 : 1;
+      buttons[(state.choice + delta + items.length) % items.length].focus({
+        preventScroll: true,
+      });
+    } else if (k === "enter" || k === " ") finish(state.choice);
+    else if (config.back && (k === "escape" || k === "n")) finish(0);
+    else if (config.yes && k === "y") finish(1);
   }
-  const buttons = choices.map(({ label, x }, i) => {
-    const button = document.createElement("button");
-    button.className = "rescan-key";
-    button.hidden = !!boot;
-    button.textContent = label;
-    button.setAttribute("aria-label", "Rescan sessions? " + label);
-    button.onfocus = button.onpointerenter = () => select(i);
-    button.onclick = () => finish(i === 1);
-    (screen ?? view).append(button);
-    if (glass) {
-      button.style.left = (x + width / 2) / 10.24 + "%";
-      button.style.top = (y + height / 2) / 7 + "%";
-      button.style.width = width / 10.24 + "%";
-      button.style.height = height / 7 + "%";
-    }
-    return button;
+  const buttons = items.map(({ label, x, width }, i) => {
+    const b = document.createElement("button");
+    b.className = "rescan-key";
+    b.hidden = !!boot;
+    b.textContent = label;
+    b.setAttribute("aria-label", label);
+    b.onfocus = b.onpointerenter = () => select(i);
+    b.onclick = () => finish(i);
+    (screen ?? view).append(b);
+    if (glass)
+      Object.assign(b.style, {
+        left: (x + width / 2) / 10.24 + "%",
+        top: (y + height / 2) / 7 + "%",
+        width: width / 10.24 + "%",
+        height: height / 7 + "%",
+      });
+    return b;
   });
   state.align = () => {
     if (state.returning) {
-      if (boot.push === 1) restore(false);
+      if (boot.push === 1) restore();
       return;
     }
     if (boot.push > 0) return;
     const opening = buttons[0].hidden;
     buttons.forEach((b, i) => {
-      terminal.placeRect(b, view, choices[i].x, y, width, height);
+      terminal.placeRect(b, view, items[i].x, y, width, height);
       b.hidden = false;
     });
     if (opening) buttons[0].focus({ preventScroll: true });
@@ -155,4 +136,127 @@ export function confirmRescan(view, run, boot, terminal) {
     buttons[0].focus({ preventScroll: true });
     select(0);
   }
+}
+
+export function confirmRescan(view, run, boot, terminal, data = boot?.data) {
+  const show = (config) => dialog(view, boot, terminal, config);
+  const clear = () =>
+    show({
+      command: "--clear",
+      back: true,
+      lines: [
+        "CLEAR LOCAL REPORT",
+        "Session history and name are kept.",
+        "The next scan reads all sessions.",
+      ],
+      question: "Delete cached report?",
+      actions: [
+        ["BACK"],
+        [
+          "DELETE",
+          () => {
+            try {
+              data.clear();
+            } catch {
+              show({
+                command: "--clear",
+                lines: ["Storage unavailable."],
+                question: "Report not cleared.",
+                actions: [["BACK"]],
+              });
+              return;
+            }
+            show({
+              command: "--clear",
+              lines: [
+                "Local report deleted.",
+                "Your sessions were not changed.",
+              ],
+              question: "Scan again to continue.",
+              actions: [["SCAN", run]],
+            });
+          },
+        ],
+      ],
+    });
+  const actions = [["BACK"], ["RESCAN", run]];
+  if (data?.clear) actions.push(["CLEAR", clear]);
+  show({
+    command: "--rescan",
+    back: true,
+    yes: true,
+    lines: [
+      "2026-01-01 00:00  →  2026-12-19 06:00",
+      "Host local time. End time excluded.",
+      data?.scannedAt
+        ? "Scan: " +
+          new Date(data.scannedAt)
+            .toISOString()
+            .slice(0, 16)
+            .replace("T", " ") +
+          " UTC   /   " +
+          data.sessions +
+          " sessions"
+        : "",
+      data?.failed
+        ? "Incomplete scan. Previous cache kept."
+        : data?.unsaved
+          ? "Cache unavailable."
+          : data?.hit
+            ? "Cache verified."
+            : (data?.reason ?? "Complete scans replace the cache."),
+    ],
+    question: "Rescan sessions?  [y/N]",
+    actions,
+  });
+}
+
+export function recoverScan(view, data, retry, accept, boot, terminal) {
+  const actions = [
+    [
+      data.retry?.resume || data.retry?.retryId ? "RETRY FAILED" : "RETRY",
+      () => retry(data.retry ?? true),
+    ],
+  ];
+  if (data.previous?.stats)
+    actions.push(["LAST REPORT", () => accept(data.previous)]);
+  if (data.stats) actions.push(["CONTINUE", () => accept(data)]);
+  dialog(view, boot, terminal, {
+    command: "--recover",
+    lines: [
+      "SCAN INCOMPLETE",
+      data.interrupted
+        ? "Connection interrupted."
+        : data.failed + " of " + data.sessions + " sessions unread.",
+      "Local cache unchanged.",
+      data.stats ? "Continuing may change totals and cards." : "",
+    ],
+    question: "Select a recovery option.",
+    actions,
+  });
+}
+
+export function confirmExport(view, failed, save) {
+  if (!failed) return save();
+  const modal = document.createElement("dialog");
+  modal.style.cssText =
+    "background:#101820;color:#dae0ea;padding:24px;border:1px solid #8adbad;border-radius:10px;max-width:85%";
+  modal.textContent =
+    failed + " 个会话未读取，统计和卡片可能不完整。仍要保存吗？";
+  const actions = document.createElement("div");
+  actions.style.marginTop = "18px";
+  for (const label of ["取消", "仍然保存"]) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = () => {
+      modal.close();
+      if (label === "仍然保存") save();
+    };
+    actions.append(button);
+  }
+  modal.onkeydown = (e) => e.stopPropagation();
+  modal.onclose = () => modal.remove();
+  modal.append(actions);
+  view.append(modal);
+  modal.showModal();
 }

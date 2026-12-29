@@ -144,7 +144,15 @@ export function makeTerminal({
     const ready = !!report && step === 100;
     const blink = Math.floor(t * 2) % 2;
     if (boot.confirm && !boot.confirm.returning && boot.push === 0) {
-      const key = "confirm/" + boot.confirm.choice + "/" + blink;
+      const key =
+        "confirm/" +
+        boot.confirm.command +
+        "/" +
+        boot.confirm.question +
+        "/" +
+        boot.confirm.choice +
+        "/" +
+        blink;
       if (last === key) return;
       last = key;
       paintRescan(c, boot.confirm, blink);

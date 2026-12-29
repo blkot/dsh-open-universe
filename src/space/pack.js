@@ -772,6 +772,12 @@ gl_FragColor=vec4(col,1.);
   }
   function grab(pointer) {
     if (state !== "sealed") return;
+    bag.updateWorldMatrix(true, true);
+    camera.updateMatrixWorld();
+    ray.setFromCamera(pointer, camera);
+    // The foil vertices move after each tear. Discard stale raycast bounds.
+    for (const mesh of bag.children) mesh.geometry.boundingSphere = null;
+    if (!ray.intersectObjects(bag.children, true).length) return false;
     holding = true;
     lastColumn = locate(pointer);
     direction = lastColumn < nx / 2 ? 1 : -1;

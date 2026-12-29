@@ -7,6 +7,7 @@ export async function scan(
   signal,
   progress,
   { cutoff, zone },
+  retry,
 ) {
   const { items } = await controller.list({}, signal);
   async function readOne(id) {
@@ -31,11 +32,12 @@ export async function scan(
       observation[Symbol.dispose]();
     }
   }
-  const { all, genesis, failed } = await collectSessions(
+  const { all, genesis, failed, sessions, resume } = await collectSessions(
     items,
     signal,
     progress,
     readOne,
+    retry,
   );
-  return { stats: report(all, 2026, genesis, zone), failed };
+  return { stats: report(all, 2026, genesis, zone), failed, sessions, resume };
 }

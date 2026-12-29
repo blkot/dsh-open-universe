@@ -3,6 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils";
 import { load, report } from "./data.js";
 
 const digest = (value) => bytesToHex(sha256(new TextEncoder().encode(value)));
+const SCHEMA = 2;
 const cacheKey = (id) => "dsh-open-universe:report:" + id;
 
 export async function hostClock(signal) {
@@ -29,10 +30,13 @@ function valid(stats) {
   );
 }
 
-export async function scanHost(signal, progress) {
+export async function scanHost(signal, progress, retryId) {
   const response = await fetch("/dsh-open-universe/scan", {
     method: "POST",
-    headers: { "X-Universe-Scan": "1" },
+    headers: {
+      "X-Universe-Scan": "1",
+      ...(retryId ? { "X-Universe-Retry": retryId } : {}),
+    },
     signal,
     mode: "same-origin",
     cache: "no-store",
@@ -75,27 +79,34 @@ function restore(meta, scope) {
   const local = localStorage.getItem(key);
   const saved = local ?? (legacy && localStorage.getItem(cacheKey(legacy)));
   if (!saved) return;
-  const { body, checksum, build, instance } = JSON.parse(saved);
+  const { body, checksum, build, instance, schema } = JSON.parse(saved);
   // A replacement of the same release indicates a fresh install. An upgrade
   // can reuse the same report schema even when the package directory changes.
   if (instance && instance !== meta.instance && build === version) return;
-  if (checksum !== digest(scope + body)) return;
-  const stats = JSON.parse(body);
-  if (!valid(stats)) return;
+  if (schema !== SCHEMA) throw Error("Outdated report");
+  if (checksum !== digest(scope + body)) throw Error("Invalid report");
+  const { stats, sessions, scannedAt } = JSON.parse(body);
+  if (
+    !valid(stats) ||
+    !Number.isSafeInteger(scannedAt) ||
+    !Number.isSafeInteger(sessions)
+  )
+    throw Error("Invalid report");
   if (!local || build !== version || instance !== meta.instance) {
     try {
-      save(meta, scope, stats);
+      save(meta, scope, { stats, sessions, scannedAt });
     } catch {
       /* A readable cache is usable even when writes are blocked. */
     }
   }
-  return { stats, failed: 0, hit: true };
+  return { stats, sessions, scannedAt, failed: 0, hit: true };
 }
-function save(meta, scope, stats) {
-  const body = JSON.stringify(stats);
+function save(meta, scope, { stats, sessions, scannedAt }) {
+  const body = JSON.stringify({ stats, sessions, scannedAt });
   localStorage.setItem(
     cacheKey(meta.installation),
     JSON.stringify({
+      schema: SCHEMA,
       body,
       checksum: digest(scope + body),
       build: meta.version,
@@ -104,6 +115,11 @@ function save(meta, scope, stats) {
   );
   if (meta.legacy && meta.legacy !== meta.installation)
     localStorage.removeItem(cacheKey(meta.legacy));
+}
+
+function clearReport(meta) {
+  if (meta.legacy) localStorage.removeItem(cacheKey(meta.legacy));
+  localStorage.removeItem(cacheKey(meta.installation));
 }
 
 export async function snapshot(
@@ -116,28 +132,64 @@ export async function snapshot(
   const meta = await clock(signal);
   const { zone, cutoff } = meta;
   signal.throwIfAborted();
-  const scope = JSON.stringify([1, zone, cutoff]);
-  if (!force) {
-    try {
-      const cached = restore(meta, scope);
-      if (cached) return cached;
-    } catch {
-      /* Missing, unreadable or damaged snapshot. */
-    }
+  const scope = JSON.stringify([SCHEMA, zone, cutoff]);
+  const identity = JSON.stringify([meta.installation, meta.instance, scope]);
+  const retry = force?.identity === identity ? force : null;
+  const clear = clearReport.bind(null, meta);
+  let previous, reason;
+  try {
+    previous = restore(meta, scope);
+    if (previous) previous.clear = clear;
+    if (!force && previous) return previous;
+  } catch (error) {
+    reason =
+      error.message === "Outdated report"
+        ? "UPDATED RULES"
+        : "CACHE UNREADABLE";
   }
-  let result;
-  if (meta.native) result = await scanHost(signal, progress);
-  else {
-    const { all, genesis, failed } = await load(api, signal, progress, cutoff);
-    result = { stats: report(all, 2026, genesis, zone), failed };
+  let result,
+    count = 0;
+  const update = (done, total) => {
+    count = total;
+    progress(done, total);
+  };
+  try {
+    if (meta.native) result = await scanHost(signal, update, retry?.retryId);
+    else {
+      const { all, genesis, failed, sessions, resume } = await load(
+        api,
+        signal,
+        update,
+        cutoff,
+        retry?.resume,
+      );
+      result = {
+        stats: report(all, 2026, genesis, zone),
+        failed,
+        sessions,
+        resume,
+      };
+    }
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!previous?.stats) throw error;
+    return { failed: 1, interrupted: true, previous, stats: null };
   }
   signal.throwIfAborted();
-  if (!result.failed) {
-    try {
-      save(meta, scope, result.stats);
-    } catch {
-      return { ...result, unsaved: true };
-    }
+  result.sessions ??= count;
+  result.scannedAt = Date.now();
+  result.clear = clear;
+  result.reason = reason;
+  if (result.failed) {
+    result.previous = previous;
+    result.retry = { identity, retryId: result.retryId, resume: result.resume };
+    delete result.resume;
+    return result;
+  }
+  try {
+    save(meta, scope, result);
+  } catch {
+    result.unsaved = true;
   }
   return result;
 }

@@ -4,7 +4,7 @@ import { makeDeepSky } from "./space/deep-sky.js";
 import { makeRanking } from "./space/ranking.js";
 import * as T from "three";
 import { mount as flat } from "./fallback.js";
-import { confirmRescan } from "./rescan.js";
+import { confirmRescan, recoverScan, confirmExport } from "./rescan.js";
 import {
   normalizeName,
   accountText,
@@ -56,7 +56,7 @@ const chapters = [
   ["pack", "开包"],
   ["poster", "分享"],
 ];
-function save(image, label) {
+function download(image, label) {
   const link = document.createElement("a");
   link.download = "DSH-Universe-" + label + ".png";
   link.href = image.toDataURL("image/png");
@@ -94,8 +94,12 @@ export function mount(host, fetchData, fetchAccount) {
   }
   function boot(force = false) {
     teardown();
-    const load = (signal, progress) =>
-      fetchData(signal, progress, force === true);
+    const load = (signal, progress) => {
+      const result = fetchData(signal, progress, force);
+      // Release any retry rows once the request has consumed them.
+      force = false;
+      return result;
+    };
     const rescan = () => boot(true);
     const startFallback = () => {
       if (!nameKnown) {
@@ -118,6 +122,7 @@ export function mount(host, fetchData, fetchAccount) {
       teardown = flat(host, load, chosenName, {
         sound,
         rescan,
+        retry: boot,
         account: accountInfo,
         accountPromise,
         onChange: (name) => {
@@ -459,9 +464,16 @@ export function mount(host, fetchData, fetchAccount) {
         return;
       }
       if (signal.aborted) return;
+      if (data.failed)
+        return recoverScan(viewport, data, boot, accept, status, rig.terminal);
+      await accept(data);
+    }
+    async function accept(data) {
+      if (signal.aborted) return;
       try {
-        if (data.failed && !data.stats) throw Error("No readable history");
-        snapshot = data;
+        status.data = { ...data, retry: undefined, previous: undefined };
+        status.count = data.sessions;
+        snapshot = status.data;
         status.hit = data.hit;
         if (data.hit) $("#announce").textContent = "Verifying local cache";
         status.failed = data.failed;
@@ -544,6 +556,8 @@ function createStage({
   beginNameEdit,
   placeLogin,
 }) {
+  const save = (image, label) =>
+    confirmExport(viewport, rig.boot.failed, () => download(image, label));
   const { scene, camera, common, terminal, boot } = rig,
     { sky, smooth } = common;
   let user = boot.user || "";
@@ -1027,8 +1041,8 @@ function createStage({
       return;
     viewport.focus({ preventScroll: true });
     coords(e);
+    if (world === pack && pack.grab(pointer) === false) return;
     canvas.setPointerCapture(e.pointerId);
-    if (world === pack) pack.grab(pointer);
     down = { x: e.clientX, y: e.clientY, id: e.pointerId, total: 0, dx: 0 };
   };
   canvas.onpointermove = (e) => {
@@ -1061,6 +1075,14 @@ function createStage({
     pack.cancel();
     down = null;
   };
+  window.addEventListener(
+    "blur",
+    () => {
+      if (down) pack.cancel();
+      down = null;
+    },
+    { signal: active.signal },
+  );
   const onBoard = () => mode === "ranking" || mode === "measure";
   viewport.addEventListener(
     "pointermove",

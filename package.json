@@ -48,11 +48,13 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs",
+    "test:browser": "node scripts/browser-test.mjs"
   },
   "devDependencies": {
     "@noble/hashes": "1.8.0",
     "esbuild": "0.25.12",
+    "playwright": "1.58.2",
     "three": "0.178.0"
   },
   "repository": {

@@ -852,3 +852,157 @@ test("flag labels handle model paths and private aliases", () => {
   assert.equal(flagText("custom/星河-7"), "星河");
   assert.equal(flagText("///"), "?");
 });
+
+test("独立会话无消息 ID 时保留相同时间、序号和用量的记录", async () => {
+  const { collectSessions } = await import("./src/data.js");
+  const result = await collectSessions(
+    [{ sessionId: "one" }, { sessionId: "two" }],
+    new AbortController().signal,
+    () => {},
+    async (model) => ({
+      genesis: time,
+      usage: extract([
+        { ...context, data: { model } },
+        { ...msg, data: { usage: msg.data.usage } },
+        compact,
+      ]),
+    }),
+  );
+  assert.equal(result.all.length, 4);
+  assert.equal(report(result.all, 2026).total, 34);
+});
+test("并列时以日期、小时和首次使用时间排序，输入顺序无关", () => {
+  const rows = [
+    { time: Date.UTC(2026, 9, 1, 10), model: "A", tokens: 10 },
+    { time: Date.UTC(2026, 1, 1, 2), model: "Z", tokens: 10 },
+  ];
+  for (const order of [rows, rows.slice().reverse()]) {
+    const r = report(order, 2026, null, "UTC");
+    assert.deepEqual(r.peak, ["2月1日", 10]);
+    assert.equal(r.hour, 2);
+    assert.equal(r.top[0][0], "Z");
+  }
+});
+test("宿主重试只读失败或新增会话，排除已删除会话，不传回事件明细", async () => {
+  const { apply } = await import("./index.js");
+  const routes = {},
+    reads = [],
+    disposed = [];
+  let ids = [1, 2, 3],
+    fail = true;
+  apply({
+    effect: (fn) => disposed.push(fn()),
+    webServer: {
+      register: (r) => {
+        routes[r.path] = r;
+      },
+    },
+    connection: {},
+    get: (name) =>
+      name === "sessionController"
+        ? { list: () => ({ items: ids.map((sessionId) => ({ sessionId })) }) }
+        : {
+            observeSession(id) {
+              reads.push(id);
+              if (id === 2 && fail) throw Error();
+              return {
+                header: { id, cwd: "/" },
+                events: [
+                  context,
+                  {
+                    ...msg,
+                    data: {
+                      usage: { totalTokens: id },
+                      message: { id: "private-" + id },
+                    },
+                  },
+                ],
+                [Symbol.dispose]() {},
+              };
+            },
+          },
+  });
+  async function run(retry) {
+    let output = "";
+    await routes["/dsh-open-universe/scan"].handler(
+      {
+        method: "POST",
+        headers: { "x-universe-scan": "1", "x-universe-retry": retry },
+      },
+      {
+        setHeader() {},
+        once() {},
+        write(s) {
+          output += s;
+        },
+        end() {},
+      },
+      { principal: { kind: "owner" } },
+    );
+    assert.doesNotMatch(output, /private-|resume/);
+    return JSON.parse(output.trim().split("\n").at(-1)).result;
+  }
+  const first = await run();
+  assert.equal(first.failed, 1);
+  assert.ok(first.retryId);
+  ids = [2, 3, 4];
+  fail = false;
+  const second = await run(first.retryId);
+  assert.deepEqual(reads, [1, 2, 3, 2, 4]);
+  assert.equal(second.stats.total, 9);
+  assert.equal(second.sessions, 3);
+  await run(first.retryId);
+  assert.deepEqual(reads.slice(5), [2, 3, 4]);
+  for (const fn of disposed) fn?.();
+});
+
+test("缓存保存来源信息，已确认身份的中断扫描可恢复，未确认身份不读取报告", async (t) => {
+  const { snapshot } = await import("./src/cache.js");
+  const old = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const storage = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k) => storage.get(k),
+      setItem: (k, v) => storage.set(k, v),
+      removeItem: (k) => storage.delete(k),
+    },
+  });
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, "localStorage", old);
+    else delete globalThis.localStorage;
+  });
+  const meta = {
+    installation: "owner",
+    zone: "UTC",
+    cutoff: Date.UTC(2026, 11, 19, 6),
+  };
+  const api = {
+    list: () => ({ ok: true, value: { items: [{ sessionId: "one" }] } }),
+    async *follow() {
+      yield {
+        type: "snapshot",
+        records: [{ event: { ...msg, time: Date.UTC(2026, 1, 1) } }],
+      };
+    },
+  };
+  const run = (force = false, clock = () => meta) =>
+    snapshot(api, new AbortController().signal, () => {}, force, clock);
+  const fresh = await run();
+  assert.equal(fresh.sessions, 1);
+  assert.ok(fresh.scannedAt > 0);
+  api.list = () => {
+    throw Error("offline");
+  };
+  const failed = await run(true);
+  assert.equal(failed.interrupted, true);
+  assert.equal(failed.previous.scannedAt, fresh.scannedAt);
+  await assert.rejects(
+    run(false, () => {
+      throw Error("identity unknown");
+    }),
+    /identity unknown/,
+  );
+  failed.previous.clear();
+  await assert.rejects(run(), /offline/);
+});

@@ -1,7 +1,7 @@
 import { mark } from "./mark.js";
 import { images, loadArt, drawPrint } from "./card-art.js";
 import { sky, art, fmt, analogies, poster } from "./art.js";
-import { confirmRescan } from "./rescan.js";
+import { confirmRescan, recoverScan, confirmExport } from "./rescan.js";
 import scanlines from "./space/scanlines.css";
 import css from "./style.css";
 import { openNameDialog } from "./name.js";
@@ -43,6 +43,7 @@ export function mount(host, fetchData, user = "", options = {}) {
     step = 0,
     variant = 0,
     s,
+    scanInfo,
     unsaved,
     frame,
     failed,
@@ -139,7 +140,11 @@ export function mount(host, fetchData, user = "", options = {}) {
     ];
     page(titles[step], subs[step]);
     if (step === 0)
-      button("重新扫描", () => confirmRescan(view, options.rescan), section);
+      button(
+        "重新扫描",
+        () => confirmRescan(view, options.rescan, null, null, scanInfo),
+        section,
+      );
     const append = (tag, txt, cls = "") => {
       const el = document.createElement(tag);
       el.textContent = txt;
@@ -313,10 +318,12 @@ export function mount(host, fetchData, user = "", options = {}) {
       }
       if (step === 4) return $(".pack").click();
       if (step !== 6) return go(step + 1);
-      const link = document.createElement("a");
-      link.href = $(".poster").toDataURL();
-      link.download = "DSH-Universe-" + s.year + ".png";
-      link.click();
+      confirmExport(view, failed, () => {
+        const link = document.createElement("a");
+        link.href = $(".poster").toDataURL();
+        link.download = "DSH-Universe-" + s.year + ".png";
+        link.click();
+      });
     };
     resize();
   }
@@ -328,7 +335,8 @@ export function mount(host, fetchData, user = "", options = {}) {
     back.hidden = true;
     page(year.value + " 年暂无记录", "有模型用量后，再来探索你的宇宙。");
     next.textContent = "重新读取";
-    next.onclick = () => confirmRescan(view, options.rescan);
+    next.onclick = () =>
+      confirmRescan(view, options.rescan, null, null, scanInfo);
   }
   year.onchange = select;
   async function start() {
@@ -349,13 +357,18 @@ export function mount(host, fetchData, user = "", options = {}) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         if (signal.aborted) return;
       }
-      s = data.stats;
-      failed = data.failed;
-      unsaved = data.unsaved;
-      if (failed && !s) throw Error();
-      year.replaceChildren(new Option(2026, 2026));
-      next.disabled = false;
-      select();
+      if (data.failed) return recoverScan(view, data, options.retry, accept);
+      accept(data);
+      function accept(data) {
+        scanInfo = { ...data, retry: undefined, previous: undefined };
+        s = data.stats;
+        failed = data.failed;
+        unsaved = data.unsaved;
+        if (failed && !s) throw Error();
+        year.replaceChildren(new Option(2026, 2026));
+        next.disabled = false;
+        select();
+      }
     } catch {
       if (signal.aborted) return;
       page("暂时无法读取用量", "请检查 DSH 会话连接后重试。");

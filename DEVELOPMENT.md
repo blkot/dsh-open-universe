@@ -9,17 +9,21 @@ git switch main
 pnpm install --frozen-lockfile
 pnpm build
 pnpm test
+pnpm exec playwright install chromium
+pnpm test:browser
 ```
 
 `build.mjs` 将 `src/plugin.js` 及其依赖打包为 `client.js`。宿主端的 src/host-scan.js 单独构建为 host-scan.js，由 index.js 引入。两个构建产物都应随代码提交。调试时可以在隔离的 DSH 配置中用项目根目录的绝对路径安装，检查左侧入口/主面板、旧版右侧栏入口、年份切换、翻卡和 PNG 导出。历史验证覆盖 DSH Web 和 Chrome，桌面 WebView 的下载路径仍需单独验证。
+
+浏览器测试使用合成会话和隔离的浏览器存储运行 WebGL 与降级流程。已安装 Chrome 时可以直接运行 `CHROME_CHANNEL=chrome pnpm test:browser`。普通 PR 和开发分支推送触发只读检查，不触发发布。
 
 ## 统计实现
 
 DSH 所有者通过受保护的 POST /dsh-open-universe/scan 触发宿主扫描。宿主使用 sessionController.list 获取可见列表，以最多 3 路并发调用 sessionQuery.observeSession，逐个释放快照，按原列表顺序去重。响应为 NDJSON，仅传进度和汇总。旧版或受限访问使用客户端 session.list、follow、page，每页最多 100 条消息，并发上限同样为 3。插件只提取统计字段，不持久化历史，不向第三方上传。独立子代理、删除、不可见或无 usage 的记录不计。数据量大时需要等待。
 
-按 assistant/message 和 compaction/summary 的 totalTokens 汇总，缺失时用输入加输出。使用 request/context 和压缩自身模型。按事件类型、时间、用量及消息 ID（缺失时用序号）近似去重。与账单可能有差异。
+按 assistant/message 和 compaction/summary 的 totalTokens 汇总，缺失时用输入加输出。使用 request/context 和压缩自身模型。有消息 ID 时按事件类型、时间、用量及消息 ID 跨会话去重。缺少 ID 时只在会话内按序号等字段去重，因此没有 ID 的分叉副本仍可能多计。峰值日和活跃小时并列取最早，模型同量时按年度首次使用时间、模型名排序。与账单可能有差异。
 
-宿主通过受 DSH 访问控制保护的 GET /dsh-open-universe/clock 提供时区、截止时间及安装标识。2026 年按宿主本地时间统计至 12 月 19 日 06:00（不含）。浏览器 localStorage 仅缓存年度汇总与卡片，按宿主与访问身份隔离，验证统计结构版本、时区、截止时间与摘要后跳过会话 API。署名不参与校验。插件升级沿用兼容缓存；同版本安装目录被替换时按重装处理。重扫成功才替换缓存。按 Token 排模型与峰值日，按记录数排小时。活跃日指有用量记录的日期。没有在线时长和全站排名。模型偏好、活跃时段和活跃日期各有 8 张候选卡。具体规则见 [卡包设计](docs/card-pack-expansion.md) 和 `src/achievements.js`。分享图含三张卡、可选署名、模型名、用量和峰值日。
+宿主通过受 DSH 访问控制保护的 GET /dsh-open-universe/clock 提供时区、截止时间及安装标识。2026 年按宿主本地时间统计至 12 月 19 日 06:00（不含）。浏览器 localStorage 仅缓存年度汇总与卡片，按宿主与访问身份隔离，验证统计结构版本、时区、截止时间与摘要后跳过会话 API。署名不参与校验。插件升级沿用兼容缓存；同版本安装目录被替换时按重装处理。重扫成功才替换缓存。缓存 v2 包含扫描时间和会话数，首次升级从旧统计规则重新扫描一次。RESCAN 中的 CLEAR 仅清除本客户端当前身份的报告，保留署名。扫描失败时可选择重试、恢复有效旧报告或在有部分数据时继续。重试重新列出可见会话，复用本次成功读取的用量记录。宿主最多暂存一份，五分钟后或宿主重启后退回全量扫描。无法确认宿主身份时不读取缓存。按 Token 排模型与峰值日，按记录数排小时。活跃日指有用量记录的日期。没有在线时长和全站排名。模型偏好、活跃时段和活跃日期各有 8 张候选卡。具体规则见 [卡包设计](docs/card-pack-expansion.md) 和 `src/achievements.js`。分享图含三张卡、可选署名、模型名、用量和峰值日。
 
 ## 文档与本地化
 

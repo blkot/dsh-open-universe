@@ -537,7 +537,14 @@ function compact({ event: { type, time, seq, data } }) {
         seq,
         time,
         tokens,
-        key: JSON.stringify([type, time, tokens, data.message?.id ?? seq]),
+        key: JSON.stringify([
+          type,
+          time,
+          tokens,
+          data.message?.id || null,
+          data.message?.id ? null : seq
+        ]),
+        local: !data.message?.id,
         own: type === "compaction/summary" ? data.model : null
       };
   }
@@ -551,6 +558,7 @@ function calls(records) {
     if (r.tokens)
       out.push({
         key: r.key,
+        local: r.local,
         time: r.time,
         tokens: r.tokens,
         model: r.own || model
@@ -575,41 +583,54 @@ function sessionCollector(cutoff) {
     }
   };
 }
-async function collectSessions(items, signal, progress, readOne) {
+async function collectSessions(items, signal, progress, readOne, resume) {
   const list = items.filter(
     (x) => !x.blank && x.origin !== "subagent" && x.origin !== "side"
   );
-  const results = new Array(list.length);
+  const completed = /* @__PURE__ */ new Map();
+  const pending = list.filter(({ sessionId }) => {
+    if (!resume?.has(sessionId)) return true;
+    completed.set(sessionId, resume.get(sessionId));
+    return false;
+  });
   let next = 0, done = 0, failed = 0, genesis = Infinity;
   async function worker() {
-    while (next < list.length) {
+    while (next < pending.length) {
       signal.throwIfAborted();
       const i = next++;
       try {
-        const session = await readOne(list[i].sessionId);
-        results[i] = session.usage;
-        genesis = Math.min(genesis, session.genesis);
+        const id = pending[i].sessionId;
+        completed.set(id, await readOne(id));
       } catch {
         signal.throwIfAborted();
         failed++;
       }
       signal.throwIfAborted();
-      progress(++done, list.length);
+      progress(++done, pending.length);
     }
   }
-  await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(3, pending.length) }, worker)
+  );
   const unique = /* @__PURE__ */ new Map();
-  for (const batch of results)
-    for (const row of batch ?? []) unique.set(row.key, row);
+  for (const { sessionId } of list) {
+    const batch = completed.get(sessionId);
+    if (!batch) continue;
+    genesis = Math.min(genesis, batch.genesis);
+    for (const row of batch.usage) {
+      const key = row.local ? JSON.stringify([sessionId, row.key]) : row.key;
+      unique.set(key, row);
+    }
+  }
   return {
     all: [...unique.values()],
+    sessions: list.length,
+    resume: failed ? completed : void 0,
     genesis: Number.isFinite(genesis) ? genesis : null,
     failed
   };
 }
-var rank = (m) => [...m].sort(
-  (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
-);
+var rank = (m, tie = (a, b) => a - b) => [...m].sort((a, b) => b[1] - a[1] || tie(a[0], b[0]));
 function report(all, year, genesis = null, zone) {
   const clock = zone && new Intl.DateTimeFormat("en-CA", {
     timeZone: zone,
@@ -634,7 +655,7 @@ function report(all, year, genesis = null, zone) {
       };
     }
   );
-  const days = /* @__PURE__ */ new Map(), models = /* @__PURE__ */ new Map(), hours = /* @__PURE__ */ new Map();
+  const first = /* @__PURE__ */ new Map(), models = /* @__PURE__ */ new Map(), hours = /* @__PURE__ */ new Map();
   const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
   for (const { time, tokens, model } of all) {
     const d = new Date(time);
@@ -649,13 +670,16 @@ function report(all, year, genesis = null, zone) {
     total += tokens;
     count++;
     calendar[(Date.UTC(year, month, date) - jan) / dayMs].tokens += tokens;
-    add(days, month + 1 + "\u6708" + date + "\u65E5", tokens);
+    first.set(model, Math.min(first.get(model) ?? Infinity, d.getTime()));
     add(models, model, tokens);
     add(hours, parts ? parts.hour : d.getHours(), 1);
   }
   if (!count) return null;
-  const top = rank(models), hour = rank(hours)[0][0], share = Math.round(100 * top[0][1] / total);
-  const daysCount = days.size;
+  const top = rank(
+    models,
+    (a, b) => first.get(a) - first.get(b) || (a < b ? -1 : a > b ? 1 : 0)
+  ), hour = rank(hours)[0][0], share = Math.round(100 * top[0][1] / total);
+  const daysCount = calendar.filter((day) => day.tokens > 0).length;
   const stats = {
     total,
     count,
@@ -664,7 +688,10 @@ function report(all, year, genesis = null, zone) {
     share,
     days: daysCount,
     calendar,
-    peak: rank(days)[0],
+    peak: calendar.reduce(
+      (best, day) => day.tokens > best[1] ? [day.label, day.tokens] : best,
+      [null, 0]
+    ),
     year
   };
   const origin = genesis ?? firstUsage;
@@ -676,7 +703,7 @@ function report(all, year, genesis = null, zone) {
 }
 
 // src/host-scan.js
-async function scan(controller, query, signal, progress, { cutoff, zone }) {
+async function scan(controller, query, signal, progress, { cutoff, zone }, retry) {
   const { items } = await controller.list({}, signal);
   async function readOne(id) {
     await yieldHost(void 0, { signal });
@@ -695,13 +722,14 @@ async function scan(controller, query, signal, progress, { cutoff, zone }) {
       observation[Symbol.dispose]();
     }
   }
-  const { all, genesis, failed } = await collectSessions(
+  const { all, genesis, failed, sessions, resume } = await collectSessions(
     items,
     signal,
     progress,
-    readOne
+    readOne,
+    retry
   );
-  return { stats: report(all, 2026, genesis, zone), failed };
+  return { stats: report(all, 2026, genesis, zone), failed, sessions, resume };
 }
 export {
   scan
