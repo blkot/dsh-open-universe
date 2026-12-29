@@ -62,11 +62,19 @@ Save your top model, token comparisons and active days alongside all three cards
   </tr>
 </table>
 
+## Scanning and recovery
+
+**The first launch after upgrading to 0.3.6 runs one fresh scan.** Later launches reuse the local report. Editing your signature keeps the cached results and foil card.
+
+- **Refresh** — Select `RESCAN` on the entry screen to check the scan time, session count and cache status. Select `RESCAN` again to confirm.
+- **Recover** — If some sessions fail, choose `RETRY FAILED`. The host keeps successful usage records in memory for five minutes, then falls back to a full scan. Choose `LAST REPORT` if a complete report is available, or `CONTINUE` to view partial results. Partial results leave the cache intact and trigger a warning before export.
+- **Clear** — Choose `CLEAR` in the `RESCAN` menu, then `DELETE`. This removes the report on this client and keeps your signature and DSH sessions.
+
 ## Data and privacy
 
 The plugin processes visible, nonempty main sessions locally. It does not retain chat history, make extra model calls or upload your report. If signed in, your DSH display name and ID help suggest a signature. A saved signature skips the login prompt on subsequent launches. Use the pencil on the entry screen to edit it, or clear it by submitting a blank name or admin. Check the signature, model names and usage figures before sharing an image.
 
-The 2026 report covers January 1 through December 19, excluding 06:00 and later on December 19, in the DSH host’s time zone. Where supported, the DSH host processes sessions locally and sends only progress and the report to the UI. The client caches the annual summary and cards after a complete scan. Changing the signature reuses the cache and keeps the same foil card. Choose RESCAN on the entry screen and confirm to refresh them. Deleted, hidden and subagent sessions are excluded, as are records without usage data. Totals may differ from billing. The scale comparisons are illustrative.
+The 2026 report covers January 1 through December 19, excluding 06:00 and later on December 19, in the DSH host’s time zone. Where supported, the DSH host processes sessions locally and sends only progress and the report to the UI. The client caches the annual summary and cards after a complete scan. Deleted, hidden and subagent sessions are excluded, as are records without usage data. Totals may differ from billing. The scale comparisons are illustrative.
 
 ## License and credits
 
